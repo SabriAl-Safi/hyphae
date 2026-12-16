@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hyphae</title>
+<meta name="claude:search" content="Hyphae is a turn-based strategy game about growing a mycelium network. Each season you spend a few actions to send glowing fungal threads across a dark soil map, trade with tree roots, digest dead logs, and hold off two rival fungi, then fruit mushrooms in autumn to release the most spores. Similar to a cozy nature sim or a small territory board game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <header class="mast">
+    <div class="brand">
+      <div class="title-row"><h1>Hyphae</h1><button class="help" id="helpBtn" type="button" aria-label="How to play" aria-haspopup="dialog" title="How to play (?)">?</button></div>
+      <p>A mycelium network simulator</p>
+    </div>
+    <div class="clock">
+      <div class="clock-top"><span id="yearLabel">Year 1 of 5</span><span id="seasonLabel" class="season" data-s="winter">Winter</span></div>
+      <div class="year-bar" id="yearBar"><span></span><span></span><span></span><span></span><i id="yearMarker" style="left:0%"></i></div>
+      <div class="year-labels"><span>Win</span><span>Spr</span><span>Sum</span><span>Aut</span></div>
+    </div>
+  </header>
+
+  <div class="stage">
+    <section class="map" aria-label="Soil map">
+      <div class="actionbar">
+        <div class="ap"><span class="ap-label">Actions left</span><span class="pips" id="pips" aria-live="polite"></span></div>
+        <div class="ab-btns">
+          <button class="btn" id="infoBtn" type="button" aria-pressed="false">Info <kbd>I</kbd></button>
+          <button class="btn" id="undoBtn" type="button" disabled>Undo <kbd>Z</kbd></button>
+          <button class="btn primary" id="endBtn" type="button">End winter <kbd>E</kbd></button>
+        </div>
+      </div>
+      <p class="hint" id="hint"></p>
+      <div class="canvas-box" id="canvasBox">
+        <canvas id="map" aria-label="Underground map. Pick a tool, then click the soil."></canvas>
+        <div class="tip" id="tip" hidden></div>
+        <div id="info" hidden></div>
+        <div class="toast" id="toast" role="status"></div>
+        <div class="over" id="over" hidden>
+          <div class="over-card">
+            <h2 id="overTitle">Five years on</h2>
+            <p class="rank" id="overRank"></p>
+            <ul class="res" id="overRes"></ul>
+            <div class="actions">
+              <button class="btn primary" id="again" type="button">Plant a new spore</button>
+              <button class="btn" id="keep" type="button">Keep growing</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="toolbar" role="group" aria-label="Tools. Each use costs one action.">
+        <button class="tool" type="button" data-tool="grow" aria-pressed="true"><span class="nm">Grow <kbd>G</kbd></span><span class="ct" id="ctGrow"></span></button>
+        <button class="tool" type="button" data-tool="thicken" aria-pressed="false"><span class="nm">Thicken <kbd>T</kbd></span><span class="ct" id="ctThicken"></span></button>
+        <button class="tool" type="button" data-tool="fruit" id="fruitBtn" aria-pressed="false"><span class="nm">Fruit <kbd>F</kbd></span><span class="ct" id="ctFruit"></span></button>
+        <button class="tool" type="button" data-tool="attack" aria-pressed="false"><span class="nm">Attack <kbd>A</kbd></span><span class="ct" id="ctAttack"></span></button>
+      </div>
+      <div class="inspect" id="inspect"><span>Hover the soil to inspect a cell.</span></div>
+    </section>
+
+    <aside class="side">
+      <section class="card">
+        <h2>Last season</h2>
+        <div id="report"><p class="muted">Nothing yet. End your first season to see how the colony fared.</p></div>
+      </section>
+
+      <section class="card">
+        <h2>Larder</h2>
+        <ul class="rows">
+          <li><span class="k">Biomass</span><span class="lead"></span><span class="v" id="rB">0</span></li>
+          <li><span class="k">Nutrients</span><span class="lead"></span><span class="v" id="rN">0</span></li>
+          <li><span class="k">Hyphal cells</span><span class="lead"></span><span class="v" id="rC">0</span></li>
+          <li><span class="k">Mushrooms</span><span class="lead"></span><span class="v" id="rF">0 / 8</span></li>
+          <li><span class="k">Trees linked</span><span class="lead"></span><span class="v" id="rW">0 / 6</span></li>
+        </ul>
+        <p class="webnote" id="webNote"></p>
+        <div class="forecast">
+          <h3>Forecast if you end the season now</h3>
+          <ul class="rows">
+            <li><span class="k">Biomass</span><span class="lead"></span><span class="v" id="fB">-</span></li>
+            <li><span class="k">Hyphal cells</span><span class="lead"></span><span class="v" id="fC">-</span></li>
+            <li><span class="k">Spores</span><span class="lead"></span><span class="v" id="fS">-</span></li>
+          </ul>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Territory and spores</h2>
+        <div class="turf-bar" id="turf" aria-hidden="true"><span style="background:var(--you)"></span><span style="background:var(--honey)"></span><span style="background:var(--turkey)"></span></div>
+        <ul class="score" id="score"></ul>
+      </section>
+
+      <section class="card notes">
+        <h2>Field notes</h2>
+        <ol id="notes"></ol>
+      </section>
+    </aside>
+  </div>
+</div>
+<div class="modal" id="help" role="dialog" aria-modal="true" aria-labelledby="helpTitle" hidden>
+  <div class="modal-card">
+    <div class="modal-head"><h2 id="helpTitle">How to play</h2><button class="x" id="helpClose" type="button" aria-label="Close">×</button></div>
+    <div class="modal-body">
+      <section><h3>The goal</h3><p>Out-spore the two rival fungi by the end of year five. Spores come from mushrooms, and mushrooms only grow in autumn.</p></section>
+      <section><h3>Each turn is a season</h3><p>You get 6 actions per season. Pick a tool, then click the soil. Hover first to preview the cost. When you're done, press <b>End season</b> (E) to watch your colony and the rivals grow. <b>Undo</b> (Z) takes back any action except an attack.</p></section>
+      <section><h3>Tools</h3>
+        <dl>
+          <dt>Grow <kbd>G</kbd></dt><dd>Sends a branch toward the cell you click, as far as the season allows.</dd>
+          <dt>Thicken <kbd>T</kbd></dt><dd>Turns nearby threads into cords. Cords harvest more and win fights.</dd>
+          <dt>Fruit <kbd>F</kbd></dt><dd>Autumn only. Plants a mushroom that releases spores.</dd>
+          <dt>Attack <kbd>A</kbd></dt><dd>Tries to capture rival cells next to your network.</dd>
+        </dl>
+      </section>
+      <section><h3>Where food comes from</h3>
+        <ul>
+          <li><b class="nutc">Teal specks</b> are nutrients. Your hyphae absorb them automatically each day.</li>
+          <li><b>Dead logs</b> pay biomass when digested, until they run out.</li>
+          <li><b>Tree roots</b> turn your nutrients into sugar. Rivals compete for the same trees.</li>
+          <li>Every cell costs upkeep, and the cost grows with size. Stay linked to your core, because cut-off threads die.</li>
+        </ul>
+      </section>
+      <section><h3>Your rivals</h3><p>Two of these three grow against you each game, so every map plays differently.</p>
+        <dl>
+          <dt class="turk">Turkey tail</dt><dd>A wood rotter. It rushes for dead logs and fights lightly.</dd>
+          <dt class="hon">Honey fungus</dt><dd>A parasite. It drains trees instead of trading and eventually kills them. Hover a tree to see its health, and attack the parasite's roots to save it. A dying tree floods its carbon into whoever is linked.</dd>
+          <dt class="aga">Fly agaric</dt><dd>A tree partner like you. It races for the mother tree and builds webs, but barely digests wood and fights weakly.</dd>
+        </dl>
+      </section>
+      <section><h3>The wood-wide web</h3><p>Link two or more trees with your network and every tree pays you more, +25% for each extra tree. The <b class="gold">golden-ringed mother tree</b> pays double, shares stored sugar through winter and nurses the small <b class="grn">green-ringed saplings</b> so they pay double too. Rivals can cut or steal your links. This is inspired by research on mother trees. How much real forests share this way is still debated.</p></section>
+      <section><h3>Learn as you go</h3><p>Switch on <b>Info</b> (I) and hover anything on the map, or a tool, to see how it works.</p></section>
+    </div>
+  </div>
+</div>
+<script src="sim.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
