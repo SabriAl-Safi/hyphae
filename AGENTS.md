@@ -19,7 +19,7 @@ A handover document for continuing this project in a new session or account. It 
 | `sim.js` | **Pure game logic**, no DOM. Exposes `window.Sim` in the browser and `module.exports` in Node |
 | `main.js` | Rendering (canvas), input, turn flow, UI panels, Info mode, help dialog |
 | `dev/test.js` | Headless balance harness (Node): a bot plays full games. Prints stats; not yet assertion-based |
-| `CONTEXT.md` | This file |
+| `AGENTS.md` | This file |
 
 Run the balance harness: `node dev/test.js [skill]` from the project root. `skill` is 0 for an idle player, 1 for a naive bot and 2 for a web-aware bot. Set `COMBO=turkey,honey` (or any two of `turkey`, `honey`, `agaric`) to force a rival pairing.
 
