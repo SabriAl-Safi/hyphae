@@ -204,12 +204,8 @@
     }
     webEdges = [null];
     for (o = 1; o <= 3; o++) {
-      var wi = S.webInfo(g, o), pts = wi.trees.map(function (id) { return { x: g.trees[id].cx + 1, y: g.trees[id].cy + 1 }; }), E = [], inT = [0];
-      while (pts.length > 1 && inT.length < pts.length) {
-        var bd = 1e9, ba = -1, bb = -1;
-        inT.forEach(function (a) { pts.forEach(function (p2, b) { if (inT.indexOf(b) >= 0) return; var d = Math.hypot(pts[a].x - p2.x, pts[a].y - p2.y); if (d < bd) { bd = d; ba = a; bb = b; } }); });
-        E.push([pts[ba].x, pts[ba].y, pts[bb].x, pts[bb].y]); inT.push(bb);
-      }
+      var wi = S.webInfo(g, o), pts = wi.trees.map(function (id) { return { x: g.trees[id].cx + 1, y: g.trees[id].cy + 1 }; }), E = [];
+      for (var a = 0; a < pts.length; a++) for (var b = a + 1; b < pts.length; b++) E.push([pts[a].x, pts[a].y, pts[b].x, pts[b].y]);
       webEdges.push(E);
     }
     pathsDirty = false;
