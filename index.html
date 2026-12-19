@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hyphae</title>
 <meta name="claude:search" content="Hyphae is a turn-based strategy game about growing a mycelium network. Each season you spend a few actions to send glowing fungal threads across a dark soil map, trade with tree roots, digest dead logs, and hold off two rival fungi, then fruit mushrooms in autumn to release the most spores. Similar to a cozy nature sim or a small territory board game.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -36,8 +36,10 @@
       </div>
       <p class="hint" id="hint"></p>
       <div class="canvas-box" id="canvasBox">
-        <canvas id="map" aria-label="Underground map. Pick a tool, then click the soil."></canvas>
-        <div class="tip" id="tip" hidden></div>
+        <div class="scroller" id="scroller">
+          <canvas id="map" aria-label="Underground map. Pick a tool, then click the soil."></canvas>
+          <div class="tip" id="tip" hidden></div>
+        </div>
         <div id="info" hidden></div>
         <div class="toast" id="toast" role="status"></div>
         <div class="over" id="over" hidden>

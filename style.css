@@ -38,7 +38,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .stage { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
 @media (max-width: 960px) { .stage { grid-template-columns: minmax(0, 1fr); } }
 .canvas-box { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #1b130f; }
-canvas#map { display: block; width: 100%; aspect-ratio: 60 / 38; touch-action: none; cursor: crosshair; }
+.scroller { position: relative; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+canvas#map { display: block; width: 100%; aspect-ratio: 60 / 38; touch-action: pan-x pan-y; cursor: crosshair; }
 .toast { position: absolute; left: 50%; bottom: 14px; transform: translate(-50%, 8px); max-width: calc(100% - 32px); padding: 7px 12px; border-radius: 6px; background: rgba(21, 15, 12, 0.92); border: 1px solid var(--line); font: 400 13px var(--mono); opacity: 0; pointer-events: none; transition: opacity 0.2s, transform 0.2s; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
@@ -161,3 +162,34 @@ canvas#map { display: block; width: 100%; aspect-ratio: 60 / 38; touch-action: n
 .modal-body .gold { color: #e8c15a; } .modal-body .grn { color: var(--spring); }
 
 .modal-body dt.turk { color: #5fb0c4; } .modal-body dt.hon { color: #e69a3c; } .modal-body dt.aga { color: #de4660; }
+
+/* mobile */
+.app { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
+.modal-card { max-height: calc(100dvh - 32px); }
+@media (max-width: 640px) {
+  .app { padding-top: 12px; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+  .mast { gap: 10px; margin-bottom: 12px; }
+  .brand p { display: none; }
+  .clock { width: 100%; }
+  .hint { font-size: 16px; min-height: 0; margin: 8px 0; }
+  /* the 60x38 map stays legible: cells are at least ~14px, pan sideways to see the rest */
+  canvas#map { min-width: 840px; }
+  .actionbar { gap: 8px; }
+  .ab-btns { width: 100%; }
+  .ab-btns .btn { flex: 1; padding-left: 8px; padding-right: 8px; }
+  .ab-btns .btn.primary { flex: 2; }
+  /* tools stay pinned within thumb reach while the map is on screen */
+  .toolbar { position: sticky; bottom: 0; z-index: 5; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 10px -16px 0; padding: 8px 16px calc(8px + env(safe-area-inset-bottom)); background: rgba(21, 15, 12, 0.96); border-top: 1px solid var(--line); }
+  .tool { padding: 8px 6px; text-align: center; }
+  .tool .nm { justify-content: center; }
+  .tool .ct { font-size: 11px; }
+  .inspect { display: none; }
+  .card { padding: 12px; }
+}
+@media (hover: none) {
+  kbd { display: none; }
+  .btn, .tool, .help, .modal .x { min-height: 44px; }
+  .help { width: 44px; height: 44px; }
+  .modal .x { width: 44px; }
+}
+@media (max-width: 380px) { .tool .nm { font-size: 13px; } }

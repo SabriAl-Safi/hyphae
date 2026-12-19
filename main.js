@@ -44,7 +44,11 @@
     for (var i = 0; i < N; i++) if (g.terrain[i] !== T.ROCK && g.terrain[i] !== T.TRUNK) walkable++;
     $('notes').innerHTML = ''; $('over').hidden = true;
     $('report').innerHTML = '<p class="muted">Nothing yet. End your first season to see how the colony fared.</p>';
-    flushMsgs(); beginTurn();
+    flushMsgs(); beginTurn(); centreOnCore();
+  }
+  function centreOnCore() {
+    var sc = $('scroller'), cc = g.p[1].core;
+    sc.scrollLeft = ((cc % W) + 0.5) / W * sc.scrollWidth - sc.clientWidth / 2;
   }
   function beginTurn() {
     ap = CFG.ap; undo = []; phase = 'plan'; skip = false;
@@ -135,15 +139,15 @@
   }
   function showTip(text, bad) { var t = $('tip'); t.hidden = false; t.textContent = text; t.className = 'tip' + (bad ? ' bad' : ''); placeTip(); }
   function placeTip() {
-    var t = $('tip'), box = $('canvasBox'), w = t.offsetWidth, x = ptr.x, y = ptr.y;
-    if (x + 14 + w > box.clientWidth) x = box.clientWidth - w - 14;
+    var t = $('tip'), w = t.offsetWidth, x = ptr.x, y = ptr.y;
+    if (x + 14 + w > canvas.clientWidth) x = canvas.clientWidth - w - 14;
     t.style.left = Math.max(0, x) + 'px'; t.style.top = y + 'px';
   }
   function hideTip() { $('tip').hidden = true; }
 
   /* ---------- setup ---------- */
   function resize() {
-    var box = $('canvasBox'), cssW = box.clientWidth, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var cssW = canvas.clientWidth, dpr = Math.min(window.devicePixelRatio || 1, 2);
     cs = Math.max(10, Math.floor(cssW * dpr / W));
     canvas.width = W * cs; canvas.height = H * cs;
     buildGrain();
@@ -651,7 +655,7 @@
   /* ---------- boot ---------- */
   try { if (localStorage.getItem('hyphae-info') === '1') setInfo(true); } catch (e) { }
   newGame(); resize();
-  if (window.ResizeObserver) new ResizeObserver(function () { resize(); }).observe($('canvasBox')); else window.addEventListener('resize', resize);
+  if (window.ResizeObserver) new ResizeObserver(function () { resize(); }).observe(canvas); else window.addEventListener('resize', resize);
   requestAnimationFrame(frame);
   // first visit: show how to play once
   try {
