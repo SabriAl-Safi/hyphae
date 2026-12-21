@@ -18,9 +18,22 @@
       <p>A mycelium network simulator</p>
     </div>
     <div class="clock">
-      <div class="clock-top"><span id="yearLabel">Year 1 of 5</span><span id="seasonLabel" class="season" data-s="winter">Winter</span></div>
-      <div class="year-bar" id="yearBar"><span></span><span></span><span></span><span></span><i id="yearMarker" style="left:0%"></i></div>
-      <div class="year-labels"><span>Win</span><span>Spr</span><span>Sum</span><span>Aut</span></div>
+      <div class="clock-main">
+      <div class="clock-top"><span id="seasonLabel" class="season" data-s="winter">Winter</span></div>
+      <div class="diff" id="mode" role="group" aria-label="Game mode">
+        <span class="diff-label" id="modeLabel">Daily puzzle</span>
+        <button type="button" data-m="daily" aria-pressed="true">Daily</button><button type="button" data-m="random" aria-pressed="false">Random</button>
+      </div>
+      <div class="diff" id="diff" role="group" aria-label="Difficulty. Changing it starts a new game.">
+        <span class="diff-label">Difficulty</span>
+        <button type="button" data-d="easy" aria-pressed="false">Easy</button><button type="button" data-d="medium" aria-pressed="true">Medium</button><button type="button" data-d="hard" aria-pressed="false">Hard</button>
+      </div>
+      <div class="diff" id="yearsRow">
+        <label class="diff-label" for="yearsInput">Years (next game)</label>
+        <input type="number" id="yearsInput" min="1" max="20" step="1" value="5" inputmode="numeric">
+      </div>
+      </div>
+      <svg class="wheel" id="wheel" viewBox="0 0 120 120" role="img" aria-label="Season wheel"></svg>
     </div>
   </header>
 
@@ -47,7 +60,13 @@
             <h2 id="overTitle">Five years on</h2>
             <p class="rank" id="overRank"></p>
             <ul class="res" id="overRes"></ul>
+            <div class="share" id="shareBox" hidden>
+              <div class="share-card" id="shareCard"></div>
+              <p class="next" id="nextDaily"></p>
+            </div>
             <div class="actions">
+              <button class="btn primary" id="shareBtn" type="button" hidden>Share result</button>
+              <button class="btn" id="toRandom" type="button" hidden>Play a random game</button>
               <button class="btn primary" id="again" type="button">Plant a new spore</button>
               <button class="btn" id="keep" type="button">Keep growing</button>
             </div>
@@ -79,14 +98,7 @@
           <li><span class="k">Trees linked</span><span class="lead"></span><span class="v" id="rW">0 / 6</span></li>
         </ul>
         <p class="webnote" id="webNote"></p>
-        <div class="forecast">
-          <h3>Forecast if you end the season now</h3>
-          <ul class="rows">
-            <li><span class="k">Biomass</span><span class="lead"></span><span class="v" id="fB">-</span></li>
-            <li><span class="k">Hyphal cells</span><span class="lead"></span><span class="v" id="fC">-</span></li>
-            <li><span class="k">Spores</span><span class="lead"></span><span class="v" id="fS">-</span></li>
-          </ul>
-        </div>
+        <button type="button" class="btn ghost larder-more" id="larderBtn" aria-haspopup="dialog">Income and forecast</button>
       </section>
 
       <section class="card">
@@ -100,6 +112,34 @@
         <ol id="notes"></ol>
       </section>
     </aside>
+  </div>
+</div>
+<div class="modal" id="larder" role="dialog" aria-modal="true" aria-labelledby="larderTitle" hidden>
+  <div class="modal-card narrow">
+    <div class="modal-head"><h2 id="larderTitle">Income and forecast</h2><button class="x" id="larderClose" type="button" aria-label="Close">×</button></div>
+    <div class="modal-body">
+        <div id="econ">
+          <h3>Income per day</h3>
+          <ul class="rows">
+            <li><span class="k">Soil nutrients</span><span class="lead"></span><span class="v" id="eSoil">-</span></li>
+            <li><span class="k">Dead wood</span><span class="lead"></span><span class="v" id="eWood">-</span></li>
+            <li><span class="k">Tree trade</span><span class="lead"></span><span class="v" id="eSugar">-</span></li>
+            <li><span class="k">Core</span><span class="lead"></span><span class="v" id="eCore">-</span></li>
+            <li><span class="k">Upkeep</span><span class="lead"></span><span class="v" id="eUp">-</span></li>
+            <li><span class="k"><b>Net biomass</b></span><span class="lead"></span><span class="v" id="eNet">-</span></li>
+            <li><span class="k">Nutrients</span><span class="lead"></span><span class="v" id="eN">-</span></li>
+          </ul>
+        </div>
+        <div class="forecast">
+          <h3>Forecast if you end the season now</h3>
+          <ul class="rows">
+            <li><span class="k">Biomass</span><span class="lead"></span><span class="v" id="fB">-</span></li>
+            <li><span class="k">Hyphal cells</span><span class="lead"></span><span class="v" id="fC">-</span></li>
+            <li><span class="k">Spores</span><span class="lead"></span><span class="v" id="fS">-</span></li>
+          </ul>
+        </div>
+
+    </div>
   </div>
 </div>
 <div class="modal" id="help" role="dialog" aria-modal="true" aria-labelledby="helpTitle" hidden>
@@ -132,6 +172,8 @@
         </dl>
       </section>
       <section><h3>The wood-wide web</h3><p>Link two or more trees with your network and every tree pays you more, +25% for each extra tree. The <b class="gold">golden-ringed mother tree</b> pays double, shares stored sugar through winter and nurses the small <b class="grn">green-ringed saplings</b> so they pay double too. Rivals can cut or steal your links. This is inspired by research on mother trees. How much real forests share this way is still debated.</p></section>
+      <section><h3>Daily puzzle</h3><p>The game opens on <b>today's puzzle</b>: the same map and rivals for everyone, and the difficulty climbs through the week from Easy on Monday to Hard on Sunday. You get one attempt, and it's saved if you reload. When you finish, share your result with friends. Press <b>Random</b> at any time for a game of your own, and <b>Daily</b> to come back. New puzzles start at midnight UTC.</p></section>
+      <section><h3>Difficulty</h3><p>Pick <b>Easy</b>, <b>Medium</b> or <b>Hard</b> in a random game. Harder settings make the rivals grow, fight and release spores faster, make springtails graze more often and the honey fungus drain trees faster, and start you with less biomass. Changing it starts a new game. Medium is the default.</p></section>
       <section><h3>Learn as you go</h3><p>Switch on <b>Info</b> (I) and hover anything on the map, or a tool, to see how it works.</p></section>
     </div>
   </div>

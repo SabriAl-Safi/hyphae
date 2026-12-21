@@ -8,7 +8,7 @@
   var COL = { 1: [250, 240, 205], 2: [232, 154, 60], 3: [95, 176, 196] };
   var CAP = { 1: '#f6ecd0', 2: '#e69a3c', 3: '#5fb0c4' };
   function syncColours() { for (var o = 2; o <= 3; o++) { COL[o] = g.p[o].col; CAP[o] = g.p[o].cap; } var tb = $('turf').children; for (var q = 0; q < 3; q++) tb[q].style.background = CAP[q + 1]; }
-  var TINT = ['rgba(150,180,225,0.09)', 'rgba(120,170,110,0.045)', 'rgba(235,190,80,0.04)', 'rgba(215,100,40,0.07)'];
+  var TINT = ['rgba(150,180,225,0.09)', 'rgba(125,195,85,0.085)', 'rgba(235,190,80,0.04)', 'rgba(215,100,40,0.07)'];
   var SABBR = ['Win', 'Spr', 'Sum', 'Aut'];
   var HINTS = {
     winter: 'Dormant season. Growth is short and dear, and trees send almost no sugar. Reach toward roots and logs, then end the season.',
@@ -19,7 +19,7 @@
   var TERRAIN = ['Soil', 'Rock', 'Tree trunk', 'Tree root', 'Dead wood'];
 
   var g, phase = 'plan', ap = CFG.ap, undo = [], tool = 'grow', hover = -1, ptr = { x: 0, y: 0 };
-  var preview = null, fc = null, s0 = null, resolveAcc = 0, resolveTicks = 0, skip = false;
+  var preview = null, fc = null, ec = null, s0 = null, resolveAcc = 0, resolveTicks = 0, skip = false;
   var cs = 16, paths = null, webEdges = [null, [], [], []], pathsDirty = true, particles = [], shownMsg = 0, walkable = N, toastTimer = 0;
   var lastNow = performance.now();
   var JX = new Float32Array(N), JY = new Float32Array(N);
@@ -36,15 +36,65 @@
   function season() { return S.seasonOf(g.t); }
 
   /* ---------- turn flow ---------- */
+  var diffId = 'medium';
+  try { var sd = localStorage.getItem('hyphae-diff'); if (S.DIFFICULTY[sd]) diffId = sd; } catch (e) { }
+  function syncDiff() { document.querySelectorAll('#diff button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.d === diffId)); }); }
+  var years = S.YEARS;
+  try { var sy = parseInt(localStorage.getItem('hyphae-years'), 10); if (sy >= 1 && sy <= 20) years = sy; } catch (e) { }
+  var SITE = 'https://play.hyphaegame.co.uk', mode = 'daily', daily = null, dlog = [], yearSpores = [];
+  var DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], DAYF = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function dailyInfo() {
+    var n = new Date(), y = n.getUTCFullYear(), mo = n.getUTCMonth(), d = n.getUTCDate(), wd = n.getUTCDay();
+    var key = y + '-' + (mo < 9 ? '0' : '') + (mo + 1) + '-' + (d < 10 ? '0' : '') + d;
+    return { key: key, seed: S.dailySeed(key), diff: S.dailyDifficulty((wd + 6) % 7), day: DAYF[wd], label: DAYN[wd] + ' ' + d + ' ' + MON[mo] + ' ' + y };
+  }
+  function loadLog() {
+    try { var o = JSON.parse(localStorage.getItem('hyphae-daily')); if (o && o.date === daily.key && Array.isArray(o.log)) return o.log; } catch (e) { }
+    return [];
+  }
+  function saveLog() { try { localStorage.setItem('hyphae-daily', JSON.stringify({ date: daily.key, log: dlog })); } catch (e) { } }
+  function markYear() { if (g.t % YEAR === 0 && g.t > 0) yearSpores.push(g.p[1].spores); }
+  /* a daily game is stored as its list of actions; the sim is deterministic so replaying them restores it exactly */
+  function replayLog() {
+    var used = 0;
+    dlog.forEach(function (a) {
+      if (g.over) return;
+      S.computeConn(g);
+      if (a[0] === 'e') { for (var k = 0; k < SL && !g.over; k++) S.step(g); markYear(); used = 0; return; }
+      var r = a[0] === 'g' ? S.growBranch(g, a[1], true) : a[0] === 't' ? S.thickenPlan(g, a[1], true) : a[0] === 'f' ? S.fruit(g, 1, a[1]) : S.attackPlan(g, a[1], true);
+      if (r.ok) used++;
+    });
+    return used;
+  }
+  function syncMode() {
+    var d = mode === 'daily';
+    document.querySelectorAll('#mode button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.m === mode)); });
+    $('diff').hidden = d; $('yearsRow').hidden = d;
+    $('modeLabel').textContent = d ? daily.day + ' · ' + daily.diff.name : 'Random game';
+  }
+  function startDaily() {
+    mode = 'daily'; daily = dailyInfo(); dlog = loadLog();
+    setupGame(S.createGame(daily.seed, { diffObj: daily.diff, years: S.YEARS }), true);
+    syncMode();
+  }
   function newGame() {
-    g = S.createGame((Math.random() * 2147483647) | 0);
+    mode = 'random';
+    setupGame(S.createGame((Math.random() * 2147483647) | 0, { difficulty: diffId, years: years }), false);
+    syncMode();
+  }
+  function setupGame(ng, isDaily) {
+    g = ng; yearSpores = [];
+    $('overTitle').textContent = isDaily ? daily.label : g.years === 1 ? 'One year on' : g.years + ' years on';
     syncColours();
     phase = 'plan'; shownMsg = 0; particles = []; pathsDirty = true; skip = false; preview = null;
     walkable = 0;
     for (var i = 0; i < N; i++) if (g.terrain[i] !== T.ROCK && g.terrain[i] !== T.TRUNK) walkable++;
     $('notes').innerHTML = ''; $('over').hidden = true;
     $('report').innerHTML = '<p class="muted">Nothing yet. End your first season to see how the colony fared.</p>';
+    var used = isDaily ? replayLog() : 0;
     flushMsgs(); beginTurn(); centreOnCore();
+    if (used) { ap = Math.max(0, ap - used); refresh(); }
+    if (g.over) { phase = 'over'; updateUI(); showEnd(); }
   }
   function centreOnCore() {
     var sc = $('scroller'), cc = g.p[1].core;
@@ -64,6 +114,7 @@
   function refresh() {
     S.computeConn(g);
     fc = phase === 'plan' ? S.forecast(g) : null;
+    ec = phase === 'plan' ? S.economy(g) : null;
     computePreview(); updateUI(); renderInfo();
   }
   function stats() {
@@ -73,11 +124,13 @@
   function endSeason() {
     if (phase === 'resolve') { skip = true; return; }
     if (phase !== 'plan' || g.over) return;
+    if (mode === 'daily') { dlog.push(['e']); saveLog(); }
     s0 = stats(); phase = 'resolve'; resolveTicks = 0; resolveAcc = 0; skip = false; preview = null; undo = [];
     hideTip(); updateUI();
   }
   function finishSeason() {
     var after = stats();
+    markYear();
     flushMsgs();
     var r = { s: S.seasonOf(s0.t), year: Math.floor(s0.t / YEAR) + 1, a: s0, b: after };
     renderReport(r);
@@ -98,11 +151,12 @@
     else { if (ap <= 0) { toast('No actions left. End the season.'); return; } r = S.attackPlan(g, i, true); }
     if (!r.ok) { toast(r.msg); return; }
     if (tool === 'attack') { undo = []; toast(r.won + ' of ' + r.tried + ' cells captured.'); } else undo.push(snap);
+    if (mode === 'daily') { dlog.push([tool[0], i]); saveLog(); }
     ap--; pathsDirty = true; flushMsgs(); refresh();
   }
   function undoAction() {
     if (phase !== 'plan' || !undo.length) return;
-    S.restore(g, undo.pop()); ap++; pathsDirty = true; refresh();
+    S.restore(g, undo.pop()); if (mode === 'daily') { dlog.pop(); saveLog(); } ap++; pathsDirty = true; refresh();
   }
 
   function computePreview() {
@@ -205,7 +259,14 @@
     webEdges = [null];
     for (o = 1; o <= 3; o++) {
       var wi = S.webInfo(g, o), pts = wi.trees.map(function (id) { return { x: g.trees[id].cx + 1, y: g.trees[id].cy + 1 }; }), E = [];
-      for (var a = 0; a < pts.length; a++) for (var b = a + 1; b < pts.length; b++) E.push([pts[a].x, pts[a].y, pts[b].x, pts[b].y]);
+      var inT = pts.map(function (_, n) { return n === 0; }), a, b;
+      for (a = 0; a < pts.length; a++) for (b = a + 1; b < pts.length; b++) E.push([pts[a].x, pts[a].y, pts[b].x, pts[b].y, 0, a, b]);
+      /* the shortest set of links that joins every tree (Prim) is always drawn; the remaining pairs only show in Info mode */
+      for (var added = 1; added < pts.length; added++) {
+        var bestE = null, bd = Infinity;
+        E.forEach(function (e) { if (inT[e[5]] !== inT[e[6]]) { var d = Math.hypot(e[2] - e[0], e[3] - e[1]); if (d < bd) { bd = d; bestE = e; } } });
+        if (!bestE) break; bestE[4] = 1; inT[bestE[5]] = inT[bestE[6]] = true;
+      }
       webEdges.push(E);
     }
     pathsDirty = false;
@@ -312,23 +373,20 @@
     [3, 2, 1].forEach(function (o) {
       var E = webEdges[o]; if (!E || !E.length) return;
       E.forEach(function (e) {
+        if (!e[4] && !infoMode) return;
         var mx = (e[0] + e[2]) / 2, my = (e[1] + e[3]) / 2, dx = e[2] - e[0], dy = e[3] - e[1], off = 0.12;
         ctx.beginPath(); ctx.moveTo(e[0], e[1]); ctx.quadraticCurveTo(mx - dy * off, my + dx * off, e[2], e[3]);
-        ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = rgba(COL[o], 0.1); ctx.lineWidth = 0.55; ctx.stroke();
-        ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = rgba(COL[o], 0.85); ctx.lineWidth = 0.1;
+        ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = rgba(COL[o], e[4] ? 0.06 : 0.04); ctx.lineWidth = 0.45; ctx.stroke();
+        ctx.globalCompositeOperation = 'source-over'; ctx.strokeStyle = rgba(COL[o], e[4] ? 0.55 : 0.3); ctx.lineWidth = 0.07;
         ctx.setLineDash([0.32, 0.28]); ctx.lineDashOffset = -now / 140; ctx.stroke(); ctx.setLineDash([]);
       });
     });
 
     g.fruits.forEach(function (f) {
       var h = f.age === 0 && phase === 'plan' ? 0.75 : Math.min(1, f.age / 3), x = (f.i % W) + 0.5, y = ((f.i / W) | 0) + 0.5;
-      var fade = f.age > CFG.fruitGrow + CFG.fruitLife - 3 ? 0.55 : 1, topY = y + 0.35 - 1.25 * h;
-      ctx.globalAlpha = fade;
-      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, y + 0.4, 0.5, 0.2, 0, 0, 6.283); ctx.fill();
-      ctx.strokeStyle = '#efe3cf'; ctx.lineWidth = 0.24; ctx.beginPath(); ctx.moveTo(x, y + 0.38); ctx.lineTo(x, topY); ctx.stroke();
-      ctx.fillStyle = CAP[f.o]; ctx.beginPath(); ctx.ellipse(x, topY, 0.85 * h + 0.05, 0.48 * h + 0.03, 0, Math.PI, 0); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      if (h > 0.6) { ctx.beginPath(); ctx.arc(x - 0.28, topY - 0.17, 0.07, 0, 6.283); ctx.arc(x + 0.22, topY - 0.22, 0.06, 0, 6.283); ctx.fill(); }
+      var old = f.age > CFG.fruitGrow + CFG.fruitLife - 3;
+      ctx.globalAlpha = old ? 0.6 : 1;
+      drawFruit(f, f.o === 1 ? 'you' : g.p[f.o].species, x, y, h, old);
       ctx.globalAlpha = 1;
     });
 
@@ -358,6 +416,63 @@
       ctx.strokeStyle = col; ctx.lineWidth = 0.08; ctx.strokeRect((hover % W) + 0.06, ((hover / W) | 0) + 0.06, 0.88, 0.88);
     }
     ctx.fillStyle = TINT[si]; ctx.fillRect(0, 0, W, H);
+  }
+
+  /* fruiting bodies, one look per species. h is growth 0..1, old flattens the cap near the end of its life */
+  function capPath(x, y, rx, ry) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, Math.PI, 0); ctx.closePath(); }
+  function stem(x0, y0, x1, y1, w0, w1, col) {
+    ctx.fillStyle = col; ctx.beginPath();
+    ctx.moveTo(x0 - w0, y0); ctx.quadraticCurveTo(x0 - w0 * 0.6, (y0 + y1) / 2, x1 - w1, y1); ctx.lineTo(x1 + w1, y1);
+    ctx.quadraticCurveTo(x0 + w0 * 0.6, (y0 + y1) / 2, x0 + w0, y0); ctx.closePath(); ctx.fill();
+  }
+  function drawFruit(f, kind, x, y, h, old) {
+    var baseY = y + 0.4, H = 1.2 * h, k, sq = old ? 0.7 : 1;
+    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, baseY + 0.02, kind === 'turkey' ? 0.62 : 0.5, 0.18, 0, 0, 6.283); ctx.fill();
+    if (kind === 'turkey') {
+      /* bracket fungus: overlapping shelves with concentric colour bands and a pale margin, no stem */
+      var bands = ['#efe9d8', '#5fb0c4', '#2d6676', '#8a6a4c', '#4f9db0'], sc = 0.25 + 0.75 * h;
+      [[0, -0.5, 0.36], [0.3, -0.22, 0.42], [-0.3, -0.1, 0.46]].forEach(function (s) {
+        var cx = x + s[0] * sc, cy = baseY + s[1] * sc * 0.9 + 0.1, R = s[2] * sc * (old ? 0.9 : 1);
+        for (var b = 0; b < bands.length; b++) {
+          var r = R * (1 - b * 0.2);
+          ctx.fillStyle = bands[b]; ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.62 * sq, 0, Math.PI, 0); ctx.closePath(); ctx.fill();
+        }
+        ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(cx - R, cy, R * 2, 0.05);
+      });
+      return;
+    }
+    if (kind === 'honey') {
+      /* a tuft of slim, honey-coloured caps with rings, different sizes */
+      [[-0.3, 0.7, 0.26], [0.28, 0.82, 0.3], [0, 1, 0.34], [0.12, 0.55, 0.22]].forEach(function (s, n) {
+        var hh = h * s[1] * 1.15, sx = x + s[0] * 0.5 * (0.4 + h), tx = x + s[0] * 0.9, ty = baseY - hh, rx = s[2] * (0.3 + 0.7 * h) + 0.03, ry = rx * 0.62 * sq;
+        stem(sx, baseY, tx, ty, 0.06, 0.045, '#e9d6a8');
+        if (h > 0.5) { ctx.fillStyle = '#f4ead0'; ctx.beginPath(); ctx.ellipse((sx + tx) / 2, ty + hh * 0.32, 0.075, 0.03, 0, 0, 6.283); ctx.fill(); }
+        ctx.fillStyle = CAP[f.o]; capPath(tx, ty, rx, ry); ctx.fill();
+        ctx.fillStyle = 'rgba(70,35,10,0.45)'; ctx.beginPath(); ctx.arc(tx, ty - ry * 0.6, 0.035, 0, 6.283); ctx.arc(tx - rx * 0.4, ty - ry * 0.3, 0.03, 0, 6.283); ctx.arc(tx + rx * 0.4, ty - ry * 0.35, 0.03, 0, 6.283); ctx.fill();
+      });
+      return;
+    }
+    var topY = baseY - H, rx = 0.18 + 0.6 * h, ry = (0.3 + 0.18 * h) * sq;
+    if (kind === 'agaric') {
+      /* fly agaric: white stem with a skirt and bulb, red dome with white warts */
+      stem(x, baseY, x, topY + 0.04, 0.12, 0.08, '#f2ead8');
+      ctx.fillStyle = '#f2ead8'; ctx.beginPath(); ctx.arc(x, baseY - 0.05, 0.15 * (0.5 + h * 0.5), 0, 6.283); ctx.fill();
+      if (h > 0.5) { ctx.beginPath(); ctx.moveTo(x - 0.1, topY + H * 0.3); ctx.lineTo(x + 0.1, topY + H * 0.3); ctx.lineTo(x + 0.2, topY + H * 0.5); ctx.lineTo(x - 0.2, topY + H * 0.5); ctx.closePath(); ctx.fill(); }
+      ctx.fillStyle = CAP[f.o]; capPath(x, topY, rx, ry); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      for (k = 0; k < 6; k++) {
+        var wa = 3.4 + k * 0.55 + hash(f.i, k) * 0.3, wr = 0.25 + 0.55 * hash(f.i, k + 9);
+        var wx = x + Math.cos(wa) * rx * wr, wy = topY + Math.sin(wa) * ry * wr * 0.9;
+        if (wy < topY - 0.01) { ctx.beginPath(); ctx.ellipse(wx, wy, 0.045 + 0.03 * hash(f.i, k + 3), 0.035, 0, 0, 6.283); ctx.fill(); }
+      }
+      return;
+    }
+    /* you: a plain stalked mushroom with a rounded cap and gills */
+    stem(x, baseY, x, topY + 0.04, 0.13, 0.1, '#efe3cf');
+    ctx.fillStyle = CAP[f.o]; capPath(x, topY, rx, ry); ctx.fill();
+    ctx.fillStyle = 'rgba(120,85,45,0.28)'; capPath(x, topY, rx, ry * 0.45); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,60,30,0.45)'; ctx.lineWidth = 0.035;
+    for (k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(x + k * rx * 0.3, topY); ctx.lineTo(x + k * rx * 0.2, topY + 0.07); ctx.stroke(); }
   }
 
   /* ---------- loop ---------- */
@@ -400,12 +515,21 @@
   }
   function updateClock() {
     var tt = (g.over && !g.endless) ? g.t - 1 : g.t, s = S.seasonOf(tt);
-    var si = Math.floor((tt % YEAR) / SL), yr = Math.min(Math.floor(tt / YEAR) + 1, S.YEARS), turn = Math.floor(tt / SL) + 1;
-    $('yearLabel').textContent = g.endless ? 'Year ' + (Math.floor(tt / YEAR) + 1) + ' · Turn ' + turn : 'Year ' + yr + ' of ' + S.YEARS + ' · Turn ' + turn + ' of ' + (S.YEARS * 4);
+    var si = Math.floor((tt % YEAR) / SL), yr = Math.min(Math.floor(tt / YEAR) + 1, g.years);
     var sl = $('seasonLabel'); sl.textContent = s.name; sl.dataset.s = s.id;
-    $('yearMarker').style.left = (g.over && !g.endless ? 100 : (g.t % YEAR) / YEAR * 100) + '%';
-    var segs = $('yearBar').querySelectorAll('span'); for (var k = 0; k < 4; k++) segs[k].className = k === si ? 'on' : '';
+    var ang = (g.over && !g.endless ? 1 : (g.t % YEAR) / YEAR) * 360;
+    $('wheelHand').setAttribute('transform', 'rotate(' + ang + ' 60 60)');
+    var segs = $('wheel').querySelectorAll('.seg'); for (var k = 0; k < 4; k++) segs[k].classList.toggle('on', k === si);
+    $('wheelYear').textContent = g.endless ? Math.floor(tt / YEAR) + 1 : yr + '/' + g.years;
   }
+  (function buildWheel() {
+    var ids = ['winter', 'spring', 'summer', 'autumn'], r = 43, gap = 3, html = '';
+    function pt(a) { var t = a * Math.PI / 180; return (60 + r * Math.sin(t)).toFixed(2) + ' ' + (60 - r * Math.cos(t)).toFixed(2); }
+    ids.forEach(function (id, k) { html += '<path class="seg" data-s="' + id + '" d="M' + pt(k * 90 + gap) + ' A' + r + ' ' + r + ' 0 0 1 ' + pt((k + 1) * 90 - gap) + '"/>'; });
+    html += '<g id="wheelHand"><line class="hand" x1="60" y1="60" x2="60" y2="17"/><circle class="hub" cx="60" cy="17" r="4"/></g>';
+    html += '<circle cx="60" cy="60" r="27" fill="var(--card-2)"/><text class="yr" id="wheelYear" x="60" y="65">1/5</text><text class="yr-sub" x="60" y="78">year</text>';
+    $('wheel').innerHTML = html;
+  })();
   function delta(a, b) { var d = b - a; return (d >= 0 ? '+' : '') + fmt(d); }
   function renderReport(r) {
     var a = r.a, b = r.b, box = $('report'); box.innerHTML = '';
@@ -447,6 +571,13 @@
       $('fC').textContent = '≈ ' + Math.round(fc.cells) + ' (' + delta(p.cells, fc.cells) + ')';
       $('fS').textContent = fc.spores > 0.5 ? '+' + Math.round(fc.spores) + 'M' : s.id === 'autumn' ? '+0M · plant mushrooms' : 'autumn only';
     } else { $('fB').textContent = '…'; $('fC').textContent = '…'; $('fS').textContent = '…'; }
+    function sg(v) { return (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(2); }
+    if (ec) {
+      $('eSoil').textContent = sg(ec.soil); $('eWood').textContent = sg(ec.wood); $('eSugar').textContent = sg(ec.sugar);
+      $('eCore').textContent = sg(ec.core); $('eUp').textContent = sg(-ec.upkeep);
+      $('eNet').textContent = sg(ec.net) + ' (≈ ' + (ec.net >= 0 ? '+' : '−') + Math.abs(Math.round(ec.net * SL)) + ' a season)';
+      $('eN').textContent = '+' + ec.nIn.toFixed(2) + ' soaked' + (ec.nOut > 0.005 ? ', −' + ec.nOut.toFixed(2) + ' traded' : '');
+    } else ['eSoil', 'eWood', 'eSugar', 'eCore', 'eUp', 'eNet', 'eN'].forEach(function (id) { $(id).textContent = '…'; });
 
     var segsT = $('turf').children;
     for (var o = 1; o <= 3; o++) segsT[o - 1].style.width = (g.p[o].cells / walkable * 100) + '%';
@@ -473,7 +604,27 @@
       bar.className = 'bar'; fill.style.width = (x.spores / top * 100) + '%'; fill.style.background = CAP[x.id]; bar.appendChild(fill);
       li.appendChild(a); li.appendChild(b); li.appendChild(bar); ul.appendChild(li);
     });
+    var dl = mode === 'daily';
+    $('shareBox').hidden = !dl; $('shareBtn').hidden = !dl; $('toRandom').hidden = !dl; $('again').hidden = dl; $('keep').hidden = dl;
+    if (dl) {
+      var card = $('shareCard'), a = document.createElement('a');
+      card.textContent = shareText().replace(SITE, '').replace(/\n$/, '') + '\n';
+      a.href = SITE; a.textContent = SITE.replace('https://', ''); a.target = '_blank'; a.rel = 'noopener'; card.appendChild(a);
+      var ms = Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1) - Date.now();
+      $('nextDaily').textContent = 'Next puzzle in ' + Math.floor(ms / 3600000) + 'h ' + Math.floor(ms % 3600000 / 60000) + 'm. Today is done, but a random game is always open.';
+    }
     $('over').hidden = false;
+  }
+  function shareText() {
+    var r = S.results(g), me = r.map(function (x) { return x.id; }).indexOf(1), prev = 0;
+    var strip = yearSpores.map(function (v) { var gain = v - prev; prev = v; return gain < 0.5 ? '⬛' : gain < 20 ? '🌱' : gain < 45 ? '🌿' : '🍄'; }).join('');
+    return 'Hyphae · ' + daily.label + ' · ' + daily.diff.name + '\nSpores: ' + Math.round(g.p[1].spores) + 'M · ' + ['1st', '2nd', '3rd'][me] + ' of 3\n' + strip + '\n' + SITE;
+  }
+  function shareResult() {
+    var text = shareText();
+    if (navigator.share && window.matchMedia('(hover: none)').matches) { navigator.share({ text: text }).catch(function () { }); return; }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { toast('Result copied. Paste it to a friend.'); }, function () { toast('Could not copy. Select the card text instead.'); });
+    else toast('Could not copy. Select the card text instead.');
   }
   function toast(text) {
     var t = $('toast'); t.textContent = text; t.classList.add('show');
@@ -627,13 +778,37 @@
     b.addEventListener('blur', function () { toolInfo = ''; renderInfo(); });
   });
   $('infoBtn').addEventListener('click', function () { setInfo(!infoMode); });
+  document.querySelectorAll('#diff button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var d = b.dataset.d; if (d === diffId) return;
+      if (g.t > 0 && !g.over && !confirm('Switch to ' + S.DIFFICULTY[d].name + '? This starts a new game.')) return;
+      diffId = d; try { localStorage.setItem('hyphae-diff', d); } catch (e) { } syncDiff(); newGame();
+    });
+  });
+  syncDiff();
+  var yi = $('yearsInput'); yi.value = years;
+  yi.addEventListener('change', function () {
+    var v = Math.max(1, Math.min(20, parseInt(yi.value, 10) || S.YEARS));
+    yi.value = v; years = v; try { localStorage.setItem('hyphae-years', String(v)); } catch (e) { }
+    toast('Game length set to ' + v + (v === 1 ? ' year' : ' years') + '. Applies from the next new game.');
+  });
   $('endBtn').addEventListener('click', endSeason);
   $('undoBtn').addEventListener('click', undoAction);
   $('again').addEventListener('click', newGame);
+  $('shareBtn').addEventListener('click', shareResult);
+  $('toRandom').addEventListener('click', newGame);
+  document.querySelectorAll('#mode button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (b.dataset.m === mode) return;
+      if (b.dataset.m === 'daily') { if (g.t > 0 && !g.over && !confirm('Leave this random game? It will be lost.')) return; startDaily(); }
+      else newGame();
+    });
+  });
   $('keep').addEventListener('click', function () { g.over = false; g.endless = true; $('over').hidden = true; beginTurn(); });
   window.addEventListener('keydown', function (e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     var k = e.key.toLowerCase();
+    if (!$('larder').hidden) { if (k === 'escape') closeLarder(); else if (k === 'tab') { e.preventDefault(); $('larderClose').focus(); } return; }
     if (helpOpen()) { if (k === 'escape') closeHelp(); else if (k === 'tab') { e.preventDefault(); $('helpClose').focus(); } return; }
     if (k === '?') { openHelp(); return; }
     if (k === 'g') setTool('grow'); else if (k === 't') setTool('thicken'); else if (k === 'f') setTool('fruit'); else if (k === 'a') setTool('attack');
@@ -641,6 +816,11 @@
   });
 
   /* ---------- how-to-play dialog ---------- */
+  function openLarder() { refresh(); $('larder').hidden = false; $('larderClose').focus(); }
+  function closeLarder() { $('larder').hidden = true; $('larderBtn').focus(); }
+  $('larderBtn').addEventListener('click', openLarder);
+  $('larderClose').addEventListener('click', closeLarder);
+  $('larder').addEventListener('click', function (e) { if (e.target === $('larder')) closeLarder(); });
   function helpOpen() { return !$('help').hidden; }
   function openHelp() { $('help').hidden = false; $('helpClose').focus(); }
   function closeHelp() { $('help').hidden = true; $('helpBtn').focus(); }
@@ -650,7 +830,7 @@
 
   /* ---------- boot ---------- */
   try { if (localStorage.getItem('hyphae-info') === '1') setInfo(true); } catch (e) { }
-  newGame(); resize();
+  startDaily(); resize();
   if (window.ResizeObserver) new ResizeObserver(function () { resize(); }).observe(canvas); else window.addEventListener('resize', resize);
   requestAnimationFrame(frame);
   // first visit: show how to play once

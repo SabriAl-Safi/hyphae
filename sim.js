@@ -21,6 +21,28 @@
     regen: 0.004, ap: 6, thickenPer: 1, attackPer: 2, startB: 40, woodPerTile: 26, humus: 0.02, organic: 0.6, coreIncome: 1.2, tradeReserve: 14, sizeDrag: 300, webBonus: 0.25, treeLife: 650, parasiteDrain: 0.8, deathPulse: 50, motherWinter: 0.5, motherMul: 2, saplingMul: 0.5
   };
 
+  /* difficulty: hard is the original tuning. growth/attack scale the rival AI, graze is the daily springtail chance in summer and autumn, drain scales honey fungus, spore scales rival spore output, startB is the player's starting biomass */
+  var DIFFICULTY = {
+    easy:   { id: 'easy',   name: 'Easy',   growth: 0.6, attack: 0.6, graze: 0.008, grazeMax: 2, drain: 0.5, startB: 60, spore: 0.55 },
+    medium: { id: 'medium', name: 'Medium', growth: 0.8, attack: 0.8, graze: 0.015, grazeMax: 3, drain: 0.7, startB: 50, spore: 0.8 },
+    hard:   { id: 'hard',   name: 'Hard',   growth: 1,   attack: 1,   graze: 0.025, grazeMax: 4, drain: 1,   startB: 40, spore: 1 }
+  };
+
+  /* daily puzzle: the difficulty ramps through the week, Monday (0) = easy to Sunday (6) = hard, passing through medium on Thursday */
+  function dailyDifficulty(dow) {
+    var t = Math.max(0, Math.min(6, dow)) / 6, a = t <= 0.5 ? DIFFICULTY.easy : DIFFICULTY.medium, b = t <= 0.5 ? DIFFICULTY.medium : DIFFICULTY.hard, u = t <= 0.5 ? t * 2 : (t - 0.5) * 2, d = { id: 'daily' };
+    ['growth', 'attack', 'graze', 'drain', 'spore'].forEach(function (k) { d[k] = a[k] + (b[k] - a[k]) * u; });
+    d.grazeMax = Math.round(a.grazeMax + (b.grazeMax - a.grazeMax) * u); d.startB = Math.round(a.startB + (b.startB - a.startB) * u);
+    d.name = t < 0.25 ? 'Easy' : t < 0.75 ? 'Medium' : 'Hard';
+    return d;
+  }
+  /* FNV-1a of the date string, so everyone gets the same map on the same day */
+  function dailySeed(key) {
+    var h = 2166136261, str = 'hyphae-daily-' + key;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0) % 2147483647;
+  }
+
   var NB8 = [];
   (function () {
     for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
@@ -188,13 +210,14 @@
   function createGame(seed, opts) {
     var g = {
       seed: seed, rng: mulberry32(seed), t: 0, over: false, endless: false,
+      years: Math.max(1, Math.min(20, Math.floor((opts && opts.years) || YEARS))),
       terrain: new Uint8Array(N), treeId: new Int8Array(N).fill(-1),
       nut: new Float32Array(N), nutCap: new Float32Array(N), wood: new Float32Array(N),
       owner: new Uint8Array(N), thick: new Uint8Array(N), conn: new Uint8Array(N),
       trees: [], motherId: -1, logs: [], fruits: [], targets: [], msgs: [], msgId: 0, flags: {},
       ev: { drought: 0, rain: 0 }, lastStarve: -99,
       stamp: new Int32Array(N), stampN: 0, queue: new Int32Array(N), parent: new Int32Array(N),
-      p: [null]
+      p: [null], diff: (opts && opts.diffObj) || DIFFICULTY[(opts && opts.difficulty) || 'medium'] || DIFFICULTY.medium
     };
     function mk(id, name, latin, core, o) {
       var p = {
@@ -209,6 +232,7 @@
     if (!pick.length) { for (var sh = pool.length - 1; sh > 0; sh--) { var sj = Math.floor(g.rng() * (sh + 1)), tmp = pool[sh]; pool[sh] = pool[sj]; pool[sj] = tmp; } pick = pool.slice(0, 2); }
     function mkRival(id, sp, core) { var d = SPECIES[sp], o = {}; for (var kk in d) o[kk] = d[kk]; o.species = sp; return mk(id, d.name, d.latin, core, o); }
     g.p.push(mk(1, 'You', 'Your colony', idx(7, 19), { col: [250, 240, 205], cap: '#f6ecd0' }));
+    g.p[1].B = g.diff.startB;
     g.p.push(mkRival(2, pick[0], idx(W - 8, 7)));
     g.p.push(mkRival(3, pick[1], idx(W - 9, H - 8)));
     genMap(g);
@@ -387,6 +411,11 @@
     c.rng = mulberry32(((g.seed + g.t * 7919) >>> 0));
     return c;
   }
+  /* economy: one day of the player's income by source, from a throwaway copy of the current state */
+  function economy(g) {
+    var c = cloneGame(g); step(c);
+    var e = Object.assign({}, c.p[1].src); e.net = c.p[1].income; return e;
+  }
   function forecast(g) {
     var c = cloneGame(g), s0 = g.p[1].spores;
     for (var k = 0; k < SEASON_LEN && !c.over; k++) step(c);
@@ -398,7 +427,7 @@
   /* ---------- rival AI ---------- */
   function aiStep(g, o, s) {
     var p = g.p[o], rng = g.rng, i, k;
-    var n = s.growth * p.rate; n = Math.floor(n) + (rng() < n - Math.floor(n) ? 1 : 0);
+    var n = s.growth * p.rate * g.diff.growth; n = Math.floor(n) + (rng() < n - Math.floor(n) ? 1 : 0);
     if (n > 0 && p.B > 10) {
       var cand = [], st = ++g.stampN;
       for (i = 0; i < N; i++) {
@@ -429,7 +458,7 @@
           if (p.B >= cost + 8) { p.B -= cost; claim(g, o, best); }
         } else if (p.B >= CFG.attackCost + 8) {
           p.B -= 3;
-          var att = g.thick[bf] + 0.3 * p.aggr, def = g.thick[best];
+          var att = (g.thick[bf] + 0.3 * p.aggr) * g.diff.attack, def = g.thick[best];
           if (rng() < att / (att + def)) {
             if (g.owner[best] === 1) fact(g, 'contact', 'A rival is pressing into your territory. Competing mycelia fight with enzymes and antifungal compounds. Thick cords hold the line.');
             removeFruitAt(g, best); claim(g, o, best);
@@ -516,7 +545,7 @@
 
     /* economy */
     var nTrees = g.trees.length, tilesBy = [null];
-    for (o = 1; o <= 3; o++) { g.p[o].Bin = 0; g.p[o].Nin = 0; g.p[o].upkeepNow = 0; tilesBy.push(new Int16Array(nTrees)); }
+    for (o = 1; o <= 3; o++) { g.p[o].Bin = 0; g.p[o].Nin = 0; g.p[o].upkeepNow = 0; g.p[o].src = { soil: 0, wood: 0, sugar: 0, core: CFG.coreIncome, drain: 0, upkeep: 0, nIn: 0, nOut: 0 }; tilesBy.push(new Int16Array(nTrees)); }
     var anyLog = false;
     for (i = 0; i < N; i++) {
       o = g.owner[i]; if (!o) continue;
@@ -524,11 +553,12 @@
       p.upkeepNow += CFG.upkeep * m * s.upkeep * (1 + p.cells / CFG.sizeDrag);
       if (g.conn[i]) {
         var a = Math.min(g.nut[i], CFG.absorb * m * s.absorb * dry * p.eff);
-        g.nut[i] -= a; p.Nin += a; p.Bin += CFG.humus * m * s.absorb * dry * p.eff + a * CFG.organic;
+        var hb = CFG.humus * m * s.absorb * dry * p.eff + a * CFG.organic;
+        g.nut[i] -= a; p.Nin += a; p.Bin += hb; p.src.soil += hb; p.src.nIn += a;
         var tt = g.terrain[i];
         if (tt === T.LOG && g.wood[i] > 0) {
           var d = Math.min(g.wood[i], CFG.decomp * m * s.decomp * p.decompEff);
-          g.wood[i] -= d; p.Bin += d * CFG.woodYield;
+          g.wood[i] -= d; p.Bin += d * CFG.woodYield; p.src.wood += d * CFG.woodYield;
           if (o === 1) anyLog = true;
         } else if (tt === T.ROOT) tilesBy[o][g.treeId[i]]++;
       }
@@ -549,7 +579,7 @@
       for (o = 1; o <= 3; o++) { if (g.p[o].parasite) par += tilesBy[o][k]; else total += tilesBy[o][k]; }
       if (par > 0) {
         trk.infect += par * (s.id === 'winter' ? 0.4 : 1);
-        for (o = 2; o <= 3; o++) if (g.p[o].parasite && tilesBy[o][k]) g.p[o].Bin += tilesBy[o][k] * CFG.parasiteDrain * (0.4 + 0.6 * Math.max(0, 1 - trk.infect / CFG.treeLife));
+        for (o = 2; o <= 3; o++) if (g.p[o].parasite && tilesBy[o][k]) { var dr = tilesBy[o][k] * CFG.parasiteDrain * g.diff.drain * (0.4 + 0.6 * Math.max(0, 1 - trk.infect / CFG.treeLife)); g.p[o].Bin += dr; g.p[o].src.drain += dr; }
         if (trk.infect > 6) fact(g, 'parasite', 'Honey fungus is a parasite as well as a rotter. It drains living trees through black "bootlace" threads until they die.');
       } else if (trk.infect > 0) trk.infect = Math.max(0, trk.infect - 2);
       if (trk.infect >= CFG.treeLife) { killTree(g, k, tilesBy); continue; }
@@ -563,13 +593,13 @@
         if (trk.kind === 'sapling' && motherOn[o]) mul *= 2;
         var sug = (motherOn[o] ? Math.max(s.sugar, CFG.motherWinter) : s.sugar) * (g.p[o].mycoMul || 1);
         var pp = g.p[o], trade = Math.min(Math.max(0, pp.N - CFG.tradeReserve), tl / total * cap * mul);
-        pp.N -= trade; pp.Bin += trade * CFG.sugarRate * sug;
+        pp.N -= trade; pp.Bin += trade * CFG.sugarRate * sug; pp.src.sugar += trade * CFG.sugarRate * sug; pp.src.nOut += trade;
         if (o === 1 && trade > 0.05) fact(g, 'trade', 'Trade is flowing. Plants can pay fungal partners a sizeable cut of their sugar, often estimated at 10 to 20 per cent.');
       }
     }
     for (o = 1; o <= 3; o++) {
       var q = g.p[o];
-      q.income = q.Bin + CFG.coreIncome - q.upkeepNow; q.B += q.income;
+      q.src.upkeep = q.upkeepNow; q.income = q.Bin + CFG.coreIncome - q.upkeepNow; q.B += q.income;
       if (q.B < 0) {
         q.B = 0;
         var rm = Math.max(1, Math.ceil(q.cells * 0.015)), done = 0;
@@ -595,7 +625,7 @@
           if (xx < 0 || yy < 0 || xx >= W || yy >= H) continue;
           if (g.conn[yy * W + xx] === f.o) support++;
         }
-        g.p[f.o].spores += CFG.sporeBase * g.p[f.o].sporeMul * (1 + CFG.sporeSupport * Math.min(support, CFG.supportCap));
+        g.p[f.o].spores += CFG.sporeBase * g.p[f.o].sporeMul * (f.o === 1 ? 1 : g.diff.spore) * (1 + CFG.sporeSupport * Math.min(support, CFG.supportCap));
         if (f.o === 1) fact(g, 'spore', 'A single mushroom can shed millions to billions of spores. The bigger the network behind it, the more it can afford to release.');
       }
       if (f.age > CFG.fruitGrow + CFG.fruitLife) g.fruits.splice(k, 1);
@@ -606,9 +636,9 @@
     aiStep(g, 2, s); aiStep(g, 3, s);
 
     /* grazing */
-    if ((s.id === 'summer' || s.id === 'autumn') && rng() < 0.025) {
+    if ((s.id === 'summer' || s.id === 'autumn') && rng() < g.diff.graze) {
       var killed = 0;
-      for (var tr3 = 0; tr3 < 120 && killed < 4; tr3++) {
+      for (var tr3 = 0; tr3 < 120 && killed < g.diff.grazeMax; tr3++) {
         var gi = Math.floor(rng() * N);
         if (g.owner[gi] !== 1 || gi === g.p[1].core) continue;
         var nb = NB8[gi], same = 0;
@@ -623,7 +653,7 @@
     if (rg > 0) for (i = 0; i < N; i++) if (g.nut[i] < g.nutCap[i]) g.nut[i] = Math.min(g.nutCap[i], g.nut[i] + rg);
 
     g.t++;
-    if (!g.endless && g.t >= YEARS * YEAR) { g.over = true; msg(g, 'The final autumn has passed. Count the spores.', 'season'); g.msgs[g.msgs.length - 1].t = g.t - 1; }
+    if (!g.endless && g.t >= g.years * YEAR) { g.over = true; msg(g, 'The final autumn has passed. Count the spores.', 'season'); g.msgs[g.msgs.length - 1].t = g.t - 1; }
   }
 
   function webInfo(g, o) {
@@ -645,7 +675,7 @@
 
   root.Sim = {
     W: W, H: H, N: N, YEAR: YEAR, YEARS: YEARS, SEASON_LEN: SEASON_LEN, T: T, SEASONS: SEASONS, CFG: CFG, NB8: NB8,
-    createGame: createGame, step: step, growBranch: growBranch, thickenPlan: thickenPlan, attackPlan: attackPlan, fruit: fruit,
+    createGame: createGame, dailyDifficulty: dailyDifficulty, dailySeed: dailySeed, economy: economy, DIFFICULTY: DIFFICULTY, step: step, growBranch: growBranch, thickenPlan: thickenPlan, attackPlan: attackPlan, fruit: fruit,
     snapshot: snapshot, restore: restore, forecast: forecast, computeConn: computeConn, webInfo: webInfo, aliveTrees: aliveTrees, SPECIES: SPECIES,
     results: results, seasonOf: seasonOf, passable: passable, idx: idx, nextStep: nextStep
   };

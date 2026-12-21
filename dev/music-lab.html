@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Hyphae music lab</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  body{background:#17110d;color:#e8dcc4;font:15px/1.4 'IBM Plex Sans',system-ui,sans-serif;margin:0;padding:24px;max-width:560px}
+  h1{font:400 32px Georgia,serif;margin:0 0 4px} h2{font:600 12px monospace;letter-spacing:.12em;text-transform:uppercase;color:#a89878;margin:24px 0 8px}
+  p.s{color:#a89878;margin:0 0 16px}
+  button{background:#2a2018;color:#e8dcc4;border:1px solid #5a4630;padding:9px 16px;border-radius:4px;cursor:pointer;font:inherit;margin:0 6px 6px 0}
+  button:hover{border-color:#d9b36c} button.on{background:#d9b36c;color:#17110d}
+  input[type=range]{width:100%;accent-color:#d9b36c}
+  #msg{color:#d9b36c;font:13px monospace}
+</style></head><body>
+<h1>Hyphae music lab</h1>
+<p class="s">Listen, then tell Claude what to change in plain words. Reload this page after each change to hear the new version.</p>
+
+<button id="go">▶ Start</button><button id="mute">Mute</button><span id="msg"></span>
+
+<h2>Season</h2>
+<div id="seasons"></div>
+
+<h2>Colony size</h2>
+<input type="range" id="colony" min="0" max="1" step="0.01" value="0.3">
+
+<h2>Events</h2>
+<div><button data-st="rain">Rain</button><button data-st="drought">Drought</button><button data-st="treeDeath">Tree dies</button><button data-st="fruit">Fruiting</button></div>
+
+<h2>More</h2>
+<div><button id="rand">New variation</button><button id="rec">● Record 30 s</button></div>
+
+<script src="../audio.js"></script>
+<script>
+var E = HyphaeAudio.create({seed: 1}), $ = function (id) { return document.getElementById(id); };
+var msg = function (t) { $('msg').textContent = t; };
+
+['winter', 'spring', 'summer', 'autumn'].forEach(function (s) {
+  var b = document.createElement('button'); b.textContent = s[0].toUpperCase() + s.slice(1); b.dataset.s = s;
+  b.onclick = function () { E.setState({season: s}); mark(); };
+  $('seasons').appendChild(b);
+});
+function mark() { Array.prototype.forEach.call($('seasons').children, function (b) { b.className = b.dataset.s === E.state.season ? 'on' : ''; }); }
+mark(); E.setState({colony: 0.3});
+
+$('go').onclick = function () {
+  if (E.isRunning()) { E.stop(); $('go').textContent = '▶ Start'; } else { E.start(); $('go').textContent = '■ Stop'; }
+};
+$('mute').onclick = function () { E.setMuted(!E.muted); $('mute').className = E.muted ? 'on' : ''; };
+$('colony').oninput = function () { E.setState({colony: +this.value}); };
+Array.prototype.forEach.call(document.querySelectorAll('[data-st]'), function (b) { b.onclick = function () { E.stinger(b.dataset.st); }; });
+$('rand').onclick = function () { E.reseed(Math.floor(Math.random() * 99999)); msg('New variation.'); };
+
+var recording = false;
+$('rec').onclick = function () {
+  if (!E.isRunning()) { msg('Start the music first.'); return; }
+  if (recording) return;
+  var ctx = E.getContext(), dest = ctx.createMediaStreamDestination(); E.master().connect(dest);
+  var rec = new MediaRecorder(dest.stream), chunks = [];
+  rec.ondataavailable = function (e) { chunks.push(e.data); };
+  rec.onstop = function () {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(chunks, {type: 'audio/webm'}));
+    a.download = 'hyphae-' + E.state.season + '.webm'; a.click(); recording = false; $('rec').textContent = '● Record 30 s'; msg('Saved.');
+  };
+  recording = true; $('rec').textContent = 'Recording…'; rec.start(); setTimeout(function () { rec.stop(); }, 30000);
+};
+</script></body></html>

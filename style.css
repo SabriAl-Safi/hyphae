@@ -26,13 +26,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .season { font: italic 400 26px/1 var(--display); }
 .season[data-s="spring"] { color: var(--spring); } .season[data-s="summer"] { color: var(--summer); }
 .season[data-s="autumn"] { color: var(--autumn); } .season[data-s="winter"] { color: var(--winter); }
-.year-bar { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
-.year-bar span { height: 8px; border-radius: 2px; opacity: 0.35; }
-.year-bar span:nth-child(1) { background: var(--winter); } .year-bar span:nth-child(2) { background: var(--spring); }
-.year-bar span:nth-child(3) { background: var(--summer); } .year-bar span:nth-child(4) { background: var(--autumn); }
-.year-bar span.on { opacity: 1; }
-.year-bar i { position: absolute; top: -4px; width: 2px; height: 16px; background: var(--ink); border-radius: 1px; transform: translateX(-1px); }
-.year-labels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; margin-top: 4px; font: 400 10px var(--mono); color: var(--faint); text-transform: uppercase; letter-spacing: 0.1em; }
+.clock { display: flex; align-items: center; gap: 18px; }
+.clock-main { flex: 1; min-width: 0; }
+.wheel { flex: none; width: 112px; height: 112px; }
+.wheel .seg { fill: none; stroke-width: 14; opacity: 0.3; }
+.wheel .seg.on { opacity: 1; }
+.wheel .seg[data-s="winter"] { stroke: var(--winter); } .wheel .seg[data-s="spring"] { stroke: var(--spring); }
+.wheel .seg[data-s="summer"] { stroke: var(--summer); } .wheel .seg[data-s="autumn"] { stroke: var(--autumn); }
+.wheel .hand { stroke: var(--ink); stroke-width: 2; stroke-linecap: round; }
+.wheel .hub { fill: var(--ink); }
+.wheel .yr { fill: var(--ink); font: 400 22px var(--display); text-anchor: middle; }
+.wheel .yr-sub { fill: var(--faint); font: 400 8px var(--mono); text-anchor: middle; letter-spacing: 0.1em; text-transform: uppercase; }
 
 /* stage */
 .stage { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
@@ -96,6 +100,10 @@ canvas#map { display: block; width: 100%; aspect-ratio: 60 / 38; touch-action: p
 .over-card h2 { margin: 0; font: 400 40px/1 var(--display); }
 .over-card .rank { margin: 6px 0 16px; font: italic 400 20px var(--display); color: var(--dim); }
 .over-card .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.share { margin-top: 18px; padding-top: 14px; border-top: 1px dashed var(--line); }
+.share-card { white-space: pre-line; font: 500 14px/1.6 var(--mono); color: var(--ink); }
+.share-card a { color: var(--you); word-break: break-all; }
+.share .next { margin: 10px 0 0; font: 400 11px var(--mono); color: var(--dim); }
 .res { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .res li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font: 500 14px var(--mono); }
 .res .bar { grid-column: 1 / 3; height: 6px; border-radius: 3px; background: var(--card-2); overflow: hidden; }
@@ -158,6 +166,11 @@ canvas#map { display: block; width: 100%; aspect-ratio: 60 / 38; touch-action: p
 .modal-body .nutc { color: var(--nut); }
 @media (max-width: 520px) { .modal-body dl { grid-template-columns: 1fr; gap: 2px; } .modal-body dd { margin-bottom: 8px; } }
 
+.larder-more { margin-top: 12px; width: 100%; }
+.modal-card.narrow { width: min(100%, 420px); }
+.modal-body ul.rows { padding: 0; gap: 7px; }
+.modal-body #econ h3, .modal-body .forecast h3 { margin: 0 0 8px; }
+.modal-body #econ { padding-bottom: 4px; }
 .webnote { margin: 8px 0 0; font: 400 11px var(--mono); color: var(--dim); }
 .modal-body .gold { color: #e8c15a; } .modal-body .grn { color: var(--spring); }
 
@@ -193,3 +206,12 @@ canvas#map { display: block; width: 100%; aspect-ratio: 60 / 38; touch-action: p
   .modal .x { width: 44px; }
 }
 @media (max-width: 380px) { .tool .nm { font-size: 13px; } }
+
+/* difficulty */
+.diff { display: flex; align-items: center; gap: 6px; margin-top: 10px; }
+.diff-label { flex: 1; font: 400 10px var(--mono); color: var(--faint); text-transform: uppercase; letter-spacing: 0.1em; }
+.diff button { padding: 3px 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--dim); font: 500 12px var(--mono); }
+.diff button:hover { border-color: var(--faint); color: var(--ink); }
+.diff button[aria-pressed="true"] { border-color: var(--you); color: var(--ink); background: var(--card-2); }
+.diff input { width: 54px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--ink); font: 500 12px var(--mono); }
+@media (hover: none) { .diff button { min-height: 36px; padding: 3px 12px; } }

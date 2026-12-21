@@ -45,7 +45,7 @@ function turn(g, skill) {
 }
 const COMBO = process.env.COMBO ? process.env.COMBO.split(',') : undefined;
 function run(seed, skill) {
-  const g = S.createGame(seed, COMBO ? { species: COMBO } : undefined); const rows = [];
+  const g = S.createGame(seed, { species: COMBO, difficulty: process.env.DIFF }); const rows = [];
   while (!g.over) {
     turn(g, skill);
     for (let k = 0; k < SEASON_LEN && !g.over; k++) S.step(g);
