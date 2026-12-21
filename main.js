@@ -115,7 +115,7 @@
     S.computeConn(g);
     fc = phase === 'plan' ? S.forecast(g) : null;
     ec = phase === 'plan' ? S.economy(g) : null;
-    computePreview(); updateUI(); renderInfo();
+    computePreview(); updateUI(); renderInfo(); syncMusic();
   }
   function stats() {
     S.computeConn(g);
@@ -152,6 +152,7 @@
     if (!r.ok) { toast(r.msg); return; }
     if (tool === 'attack') { undo = []; toast(r.won + ' of ' + r.tried + ' cells captured.'); } else undo.push(snap);
     if (mode === 'daily') { dlog.push([tool[0], i]); saveLog(); }
+    if (tool === 'fruit' && music) music.stinger('fruit');
     ap--; pathsDirty = true; flushMsgs(); refresh();
   }
   function undoAction() {
@@ -509,6 +510,7 @@
       var li = document.createElement('li'); li.className = m.type;
       var tm = document.createElement('time'); tm.textContent = stamp(m.t);
       var tx = document.createElement('span'); tx.textContent = m.text;
+      if (phase === 'resolve') musicEvent(m.text);
       li.appendChild(tm); li.appendChild(tx); list.insertBefore(li, list.firstChild); shownMsg = m.id;
     });
     while (list.children.length > 40) list.removeChild(list.lastChild);
@@ -811,6 +813,7 @@
     if (!$('larder').hidden) { if (k === 'escape') closeLarder(); else if (k === 'tab') { e.preventDefault(); $('larderClose').focus(); } return; }
     if (helpOpen()) { if (k === 'escape') closeHelp(); else if (k === 'tab') { e.preventDefault(); $('helpClose').focus(); } return; }
     if (k === '?') { openHelp(); return; }
+    if (k === 'm') { toggleMusic(); return; }
     if (k === 'g') setTool('grow'); else if (k === 't') setTool('thicken'); else if (k === 'f') setTool('fruit'); else if (k === 'a') setTool('attack');
     else if (k === 'i') setInfo(!infoMode); else if (k === 'z') undoAction(); else if (k === 'e') endSeason();
   });
@@ -827,6 +830,40 @@
   $('helpBtn').addEventListener('click', openHelp);
   $('helpClose').addEventListener('click', closeHelp);
   $('help').addEventListener('click', function (e) { if (e.target === $('help')) closeHelp(); });
+
+  /* ---------- music ---------- */
+  var music = null, musicOn = true;
+  try { if (localStorage.getItem('hyphae-music') === '0') musicOn = false; } catch (e) { }
+  function syncSoundBtn() { $('soundBtn').setAttribute('aria-pressed', musicOn ? 'true' : 'false'); }
+  function syncMusic() {
+    if (!music || !g) return;
+    music.setState({ season: season().id, colony: Math.min(1, g.p[1].cells / 150) });
+  }
+  function musicEvent(text) {
+    if (!music) return;
+    if (/^Heavy rain/.test(text)) music.stinger('rain');
+    else if (/^Drought/.test(text)) music.stinger('drought');
+    else if (/tree has died|mother tree has died/i.test(text)) music.stinger('treeDeath');
+  }
+  /* browsers only allow sound after a click or key press, so the music starts on the first one */
+  function startMusic() {
+    if (!window.HyphaeAudio || !musicOn) return;
+    if (!music) { music = HyphaeAudio.create({ seed: (Math.random() * 99999) | 0 }); }
+    music.start(); syncMusic();
+  }
+  function toggleMusic() {
+    musicOn = !musicOn; syncSoundBtn();
+    try { localStorage.setItem('hyphae-music', musicOn ? '1' : '0'); } catch (e) { }
+    if (musicOn) startMusic(); else if (music) music.stop();
+  }
+  $('soundBtn').addEventListener('click', toggleMusic);
+  syncSoundBtn();
+  function firstGesture() { window.removeEventListener('pointerdown', firstGesture); window.removeEventListener('keydown', firstGesture); startMusic(); }
+  window.addEventListener('pointerdown', firstGesture); window.addEventListener('keydown', firstGesture);
+  document.addEventListener('visibilitychange', function () {
+    if (!music) return;
+    if (document.hidden) music.stop(); else if (musicOn) startMusic();
+  });
 
   /* ---------- boot ---------- */
   try { if (localStorage.getItem('hyphae-info') === '1') setInfo(true); } catch (e) { }

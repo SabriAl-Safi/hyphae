@@ -17,6 +17,8 @@ A handover document for continuing this project in a new session or account. It 
 | `index.html` | Markup: header with season strip and `?` button, action bar, canvas, toolbar, side cards, end-screen overlay, how-to-play dialog |
 | `style.css` | All styling, design tokens in `:root`, single dark theme |
 | `sim.js` | **Pure game logic**, no DOM. Exposes `window.Sim` in the browser and `module.exports` in Node |
+| `audio.js` | Procedural music (Web Audio, no assets). `HyphaeAudio.create()`. Per-season character in `SEASONS`; stingers for rain, drought, tree death, fruiting. Driven from `main.js` (`syncMusic`, `musicEvent`). Starts on the first click or key; ♪ button or M mutes (`hyphae-music` in localStorage) |
+| `dev/music-lab.html` | Listening lab for `audio.js`: pick a season, colony size and stingers |
 | `main.js` | Rendering (canvas), input, turn flow, UI panels, Info mode, help dialog |
 | `dev/test.js` | Headless balance harness (Node): a bot plays full games. Prints stats; not yet assertion-based |
 | `AGENTS.md` | This file |

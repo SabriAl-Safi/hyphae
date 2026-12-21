@@ -150,6 +150,7 @@ canvas#map { display: block; width: 100%; aspect-ratio: 60 / 38; touch-action: p
 .title-row { display: flex; align-items: center; gap: 14px; }
 .help { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--faint); background: transparent; color: var(--dim); font: 500 15px var(--mono); line-height: 1; }
 .help:hover { color: var(--ink); border-color: var(--ink); }
+#soundBtn[aria-pressed="false"] { color: var(--faint); text-decoration: line-through; }
 .modal { position: fixed; inset: 0; z-index: 20; display: flex; padding: 16px; overflow-y: auto; background: rgba(10, 6, 4, 0.78); }
 .modal-card { margin: auto; width: min(100%, 560px); max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 .modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 22px 12px; border-bottom: 1px solid var(--line); }
