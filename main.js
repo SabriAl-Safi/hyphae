@@ -389,14 +389,22 @@
     g.fruits.forEach(function (f) {
       var h = f.age === 0 && phase === 'plan' ? 0.75 : Math.min(1, f.age / 3), x = (f.i % W) + 0.5, y = ((f.i / W) | 0) + 0.5;
       var old = f.age > CFG.fruitGrow + CFG.fruitLife - 3;
+      var releasing = f.age > CFG.fruitGrow, pulse = 0.5 + 0.5 * Math.sin(now / 420 + f.i), by = y + 0.4;
+      /* soft glow in the owner's colour so mushrooms read against the soil, stronger while releasing spores */
+      var gr = (releasing ? 1.9 : 1.4) * (0.5 + 0.5 * h), glow = ctx.createRadialGradient(x, by - 0.4, 0.1, x, by - 0.4, gr);
+      glow.addColorStop(0, rgba(COL[f.o], (releasing ? 0.38 + 0.17 * pulse : 0.28) * (old ? 0.6 : 1))); glow.addColorStop(1, rgba(COL[f.o], 0));
+      ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = glow; ctx.fillRect(x - gr, by - 0.4 - gr, gr * 2, gr * 2); ctx.globalCompositeOperation = 'source-over';
+      /* ground ring marks the cell */
+      ctx.strokeStyle = rgba(COL[f.o], old ? 0.35 : 0.8); ctx.lineWidth = 0.06; ctx.beginPath(); ctx.ellipse(x, by, 0.72, 0.26, 0, 0, 6.283); ctx.stroke();
+      ctx.save(); ctx.translate(x, by); ctx.scale(1.45, 1.45); ctx.translate(-x, -by);
       ctx.globalAlpha = old ? 0.6 : 1;
       drawFruit(f, f.o === 1 ? 'you' : g.p[f.o].species, x, y, h, old);
-      ctx.globalAlpha = 1;
+      ctx.restore(); ctx.globalAlpha = 1;
     });
 
     for (k = 0; k < particles.length; k++) {
       var pt = particles[k]; ctx.fillStyle = rgba(COL[pt.o], Math.max(0, pt.life / pt.max) * 0.85);
-      ctx.beginPath(); ctx.arc(pt.x, pt.y, 0.07, 0, 6.283); ctx.fill();
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, 0.1, 0, 6.283); ctx.fill();
     }
 
     // previews
@@ -424,10 +432,11 @@
 
   /* fruiting bodies, one look per species. h is growth 0..1, old flattens the cap near the end of its life */
   function capPath(x, y, rx, ry) { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, Math.PI, 0); ctx.closePath(); }
+  function edge() { ctx.strokeStyle = 'rgba(22,12,6,1)'; ctx.lineWidth = 0.05; ctx.lineJoin = 'round'; ctx.stroke(); }
   function stem(x0, y0, x1, y1, w0, w1, col) {
     ctx.fillStyle = col; ctx.beginPath();
     ctx.moveTo(x0 - w0, y0); ctx.quadraticCurveTo(x0 - w0 * 0.6, (y0 + y1) / 2, x1 - w1, y1); ctx.lineTo(x1 + w1, y1);
-    ctx.quadraticCurveTo(x0 + w0 * 0.6, (y0 + y1) / 2, x0 + w0, y0); ctx.closePath(); ctx.fill();
+    ctx.quadraticCurveTo(x0 + w0 * 0.6, (y0 + y1) / 2, x0 + w0, y0); ctx.closePath(); ctx.fill(); edge();
   }
   function drawFruit(f, kind, x, y, h, old) {
     var baseY = y + 0.4, H = 1.2 * h, k, sq = old ? 0.7 : 1;
@@ -439,7 +448,7 @@
         var cx = x + s[0] * sc, cy = baseY + s[1] * sc * 0.9 + 0.1, R = s[2] * sc * (old ? 0.9 : 1);
         for (var b = 0; b < bands.length; b++) {
           var r = R * (1 - b * 0.2);
-          ctx.fillStyle = bands[b]; ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.62 * sq, 0, Math.PI, 0); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = bands[b]; ctx.beginPath(); ctx.ellipse(cx, cy, r, r * 0.62 * sq, 0, Math.PI, 0); ctx.closePath(); ctx.fill(); edge();
         }
         ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(cx - R, cy, R * 2, 0.05);
       });
@@ -451,7 +460,7 @@
         var hh = h * s[1] * 1.15, sx = x + s[0] * 0.5 * (0.4 + h), tx = x + s[0] * 0.9, ty = baseY - hh, rx = s[2] * (0.3 + 0.7 * h) + 0.03, ry = rx * 0.62 * sq;
         stem(sx, baseY, tx, ty, 0.06, 0.045, '#e9d6a8');
         if (h > 0.5) { ctx.fillStyle = '#f4ead0'; ctx.beginPath(); ctx.ellipse((sx + tx) / 2, ty + hh * 0.32, 0.075, 0.03, 0, 0, 6.283); ctx.fill(); }
-        ctx.fillStyle = CAP[f.o]; capPath(tx, ty, rx, ry); ctx.fill();
+        ctx.fillStyle = CAP[f.o]; capPath(tx, ty, rx, ry); ctx.fill(); edge();
         ctx.fillStyle = 'rgba(70,35,10,0.45)'; ctx.beginPath(); ctx.arc(tx, ty - ry * 0.6, 0.035, 0, 6.283); ctx.arc(tx - rx * 0.4, ty - ry * 0.3, 0.03, 0, 6.283); ctx.arc(tx + rx * 0.4, ty - ry * 0.35, 0.03, 0, 6.283); ctx.fill();
       });
       return;
@@ -462,7 +471,7 @@
       stem(x, baseY, x, topY + 0.04, 0.12, 0.08, '#f2ead8');
       ctx.fillStyle = '#f2ead8'; ctx.beginPath(); ctx.arc(x, baseY - 0.05, 0.15 * (0.5 + h * 0.5), 0, 6.283); ctx.fill();
       if (h > 0.5) { ctx.beginPath(); ctx.moveTo(x - 0.1, topY + H * 0.3); ctx.lineTo(x + 0.1, topY + H * 0.3); ctx.lineTo(x + 0.2, topY + H * 0.5); ctx.lineTo(x - 0.2, topY + H * 0.5); ctx.closePath(); ctx.fill(); }
-      ctx.fillStyle = CAP[f.o]; capPath(x, topY, rx, ry); ctx.fill();
+      ctx.fillStyle = CAP[f.o]; capPath(x, topY, rx, ry); ctx.fill(); edge();
       ctx.fillStyle = 'rgba(255,255,255,0.9)';
       for (k = 0; k < 6; k++) {
         var wa = 3.4 + k * 0.55 + hash(f.i, k) * 0.3, wr = 0.25 + 0.55 * hash(f.i, k + 9);
@@ -476,14 +485,14 @@
       [[-0.28, 0.75, 0.22], [0.26, 0.9, 0.25], [0, 1, 0.3]].forEach(function (s) {
         var hh = h * s[1] * 1.0, tx = x + s[0] * 0.8, ty = baseY - hh, rx2 = s[2] * (0.3 + 0.7 * h) + 0.03, ry2 = rx2 * 0.55 * sq;
         stem(x + s[0] * 0.5, baseY, tx, ty, 0.05, 0.035, '#efe0c4');
-        ctx.fillStyle = CAP[f.o]; capPath(tx, ty, rx2, ry2); ctx.fill();
+        ctx.fillStyle = CAP[f.o]; capPath(tx, ty, rx2, ry2); ctx.fill(); edge();
         ctx.fillStyle = 'rgba(255,240,210,0.6)'; ctx.beginPath(); ctx.arc(tx, ty - ry2 * 0.45, 0.04, 0, 6.283); ctx.fill();
       });
       return;
     }
     /* you: a plain stalked mushroom with a rounded cap and gills */
     stem(x, baseY, x, topY + 0.04, 0.13, 0.1, '#efe3cf');
-    ctx.fillStyle = CAP[f.o]; capPath(x, topY, rx, ry); ctx.fill();
+    ctx.fillStyle = CAP[f.o]; capPath(x, topY, rx, ry); ctx.fill(); edge();
     ctx.fillStyle = 'rgba(120,85,45,0.28)'; capPath(x, topY, rx, ry * 0.45); ctx.fill();
     ctx.strokeStyle = 'rgba(90,60,30,0.45)'; ctx.lineWidth = 0.035;
     for (k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(x + k * rx * 0.3, topY); ctx.lineTo(x + k * rx * 0.2, topY + 0.07); ctx.stroke(); }
