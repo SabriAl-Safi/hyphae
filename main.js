@@ -41,6 +41,9 @@
   function syncDiff() { document.querySelectorAll('#diff button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.d === diffId)); }); }
   var years = S.YEARS;
   try { var sy = parseInt(localStorage.getItem('hyphae-years'), 10); if (sy >= 1 && sy <= 20) years = sy; } catch (e) { }
+  var pool = S.DEFAULT_POOL.slice();
+  try { var sp = JSON.parse(localStorage.getItem('hyphae-pool')); if (Array.isArray(sp) && sp.length >= 2 && sp.every(function (id) { return S.SPECIES[id]; })) pool = sp; } catch (e) { }
+  function syncPool() { document.querySelectorAll('#poolRow button').forEach(function (b) { b.setAttribute('aria-pressed', String(pool.indexOf(b.dataset.sp) >= 0)); }); }
   var SITE = 'https://play.hyphaegame.co.uk', mode = 'daily', daily = null, dlog = [], yearSpores = [];
   var DAYN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], DAYF = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'], MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function dailyInfo() {
@@ -69,7 +72,7 @@
   function syncMode() {
     var d = mode === 'daily';
     document.querySelectorAll('#mode button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.m === mode)); });
-    $('diff').hidden = d; $('yearsRow').hidden = d;
+    $('diff').hidden = d; $('yearsRow').hidden = d; $('poolRow').hidden = d;
     $('modeLabel').textContent = d ? daily.day + ' · ' + daily.diff.name : 'Random game';
   }
   function startDaily() {
@@ -79,7 +82,7 @@
   }
   function newGame() {
     mode = 'random';
-    setupGame(S.createGame((Math.random() * 2147483647) | 0, { difficulty: diffId, years: years }), false);
+    setupGame(S.createGame((Math.random() * 2147483647) | 0, { difficulty: diffId, years: years, pool: pool }), false);
     syncMode();
   }
   function setupGame(ng, isDaily) {
@@ -468,6 +471,16 @@
       }
       return;
     }
+    if (kind === 'fairy') {
+      /* fairy ring champignon: a small buff cap with a central boss on a slim pale stem, in a little group */
+      [[-0.28, 0.75, 0.22], [0.26, 0.9, 0.25], [0, 1, 0.3]].forEach(function (s) {
+        var hh = h * s[1] * 1.0, tx = x + s[0] * 0.8, ty = baseY - hh, rx2 = s[2] * (0.3 + 0.7 * h) + 0.03, ry2 = rx2 * 0.55 * sq;
+        stem(x + s[0] * 0.5, baseY, tx, ty, 0.05, 0.035, '#efe0c4');
+        ctx.fillStyle = CAP[f.o]; capPath(tx, ty, rx2, ry2); ctx.fill();
+        ctx.fillStyle = 'rgba(255,240,210,0.6)'; ctx.beginPath(); ctx.arc(tx, ty - ry2 * 0.45, 0.04, 0, 6.283); ctx.fill();
+      });
+      return;
+    }
     /* you: a plain stalked mushroom with a rounded cap and gills */
     stem(x, baseY, x, topY + 0.04, 0.13, 0.1, '#efe3cf');
     ctx.fillStyle = CAP[f.o]; capPath(x, topY, rx, ry); ctx.fill();
@@ -793,6 +806,15 @@
     var v = Math.max(1, Math.min(20, parseInt(yi.value, 10) || S.YEARS));
     yi.value = v; years = v; try { localStorage.setItem('hyphae-years', String(v)); } catch (e) { }
     toast('Game length set to ' + v + (v === 1 ? ' year' : ' years') + '. Applies from the next new game.');
+  });
+  syncPool();
+  document.querySelectorAll('#poolRow button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var id = b.dataset.sp, at = pool.indexOf(id);
+      if (at >= 0) { if (pool.length <= 2) { toast('Keep at least two species in the pool.'); return; } pool.splice(at, 1); } else pool.push(id);
+      try { localStorage.setItem('hyphae-pool', JSON.stringify(pool)); } catch (e) { }
+      syncPool(); toast('Rival pool: ' + pool.map(function (x) { return S.SPECIES[x].name; }).join(', ') + '. Applies from the next new game.');
+    });
   });
   $('endBtn').addEventListener('click', endSeason);
   $('undoBtn').addEventListener('click', undoAction);

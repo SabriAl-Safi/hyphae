@@ -184,6 +184,7 @@
     var d = new Int16Array(N).fill(-1), q = [], i, h, k, pf = g.p[o].pref;
     var alive = g.trees.filter(function (t) { return !t.dead; });
     var mother = g.motherId >= 0 && !g.trees[g.motherId].dead;
+    if (pf === 'ring') { g.field[o] = d; return; }
     if (pf === 'mother' && mother) g.trees[g.motherId].tiles.forEach(function (ti) { d[ti] = 0; q.push(ti); });
     else if (pf === 'log') { for (i = 0; i < N; i++) if (g.terrain[i] === T.LOG && g.wood[i] > 0) { d[i] = 0; q.push(i); } }
     else alive.forEach(function (t) { t.tiles.forEach(function (ti) { d[ti] = 0; q.push(ti); }); });
@@ -200,8 +201,12 @@
     honey: { id: 'honey', name: 'Honey fungus', latin: 'Armillaria mellea', col: [232, 154, 60], cap: '#e69a3c', eff: 0.9, decompEff: 1.1, rate: 0.8, aggr: 1.0, wNut: 1.0, wLog: 1.2, wRoot: 3.0, sporeMul: 1.3, pref: 'root', parasite: true,
       blurb: 'Honey fungus is a parasite. It drains living trees instead of trading, and kills them if it holds enough of their roots.' },
     agaric: { id: 'agaric', name: 'Fly agaric', latin: 'Amanita muscaria', col: [222, 70, 96], cap: '#de4660', eff: 1.0, decompEff: 0.15, rate: 0.65, aggr: 0.15, wNut: 1.3, wLog: 0.0, wRoot: 3.2, sporeMul: 1.0, pref: 'mother', mycoMul: 1.05, fruitExtra: 1,
-      blurb: 'Fly agaric is a tree partner. It trades well, races for the mother tree, barely digests wood and fights weakly.' }
+      blurb: 'Fly agaric is a tree partner. It trades well, races for the mother tree, barely digests wood and fights weakly.' },
+    fairy: { id: 'fairy', name: 'Fairy ring champignon', latin: 'Marasmius oreades', col: [176, 132, 224], cap: '#b084e0', eff: 1.5, decompEff: 0.4, rate: 0.62, aggr: 0.3, wNut: 0.8, wLog: 0.2, wRoot: 0.3, sporeMul: 0.55, pref: 'ring', ring: true, fruitExtra: 3,
+      blurb: 'Fairy ring champignon grows in an expanding ring. It strips the soil inside it bare and fruits along the edge.' }
   };
+  /* the rival species a normal game draws from; a daily puzzle always uses this pool so its seed stays stable */
+  var DEFAULT_POOL = ['turkey', 'honey', 'agaric'];
 
   function claim(g, o, i) {
     g.owner[i] = o; g.thick[i] = 1;
@@ -228,13 +233,17 @@
       for (var k in o) p[k] = o[k];
       return p;
     }
-    var pool = ['turkey', 'honey', 'agaric'], pick = (opts && opts.species) ? opts.species.slice() : [];
+    var pool = ((opts && opts.pool) || []).filter(function (id, n, a) { return SPECIES[id] && a.indexOf(id) === n; });
+    if (pool.length < 2) pool = DEFAULT_POOL.slice();
+    var pick = (opts && opts.species) ? opts.species.slice() : [];
     if (!pick.length) { for (var sh = pool.length - 1; sh > 0; sh--) { var sj = Math.floor(g.rng() * (sh + 1)), tmp = pool[sh]; pool[sh] = pool[sj]; pool[sj] = tmp; } pick = pool.slice(0, 2); }
     function mkRival(id, sp, core) { var d = SPECIES[sp], o = {}; for (var kk in d) o[kk] = d[kk]; o.species = sp; return mk(id, d.name, d.latin, core, o); }
     g.p.push(mk(1, 'You', 'Your colony', idx(7, 19), { col: [250, 240, 205], cap: '#f6ecd0' }));
     g.p[1].B = g.diff.startB;
-    g.p.push(mkRival(2, pick[0], idx(W - 8, 7)));
-    g.p.push(mkRival(3, pick[1], idx(W - 9, H - 8)));
+    /* a fairy ring starts well inside the map so its circle isn't clipped by the edge */
+    function rivalCore(sp, corner) { return sp === 'fairy' ? idx(W - 20, Math.floor(H / 2)) : corner; }
+    g.p.push(mkRival(2, pick[0], rivalCore(pick[0], idx(W - 8, 7))));
+    g.p.push(mkRival(3, pick[1], rivalCore(pick[1], idx(W - 9, H - 8))));
     genMap(g);
     for (var o = 1; o <= 3; o++) {
       var c = g.p[o].core; claim(g, o, c);
@@ -425,8 +434,33 @@
   }
 
   /* ---------- rival AI ---------- */
+  var RING_FILL = 0.55;  // how full the ring's band must be before the ring widens
+  var RING_BARREN = 5;   // cells behind the ring edge where the soil is stripped bare
+  /* fairy ring: the ring has a target radius that only moves outward once its band is mostly filled,
+     so it grows as an even circle. The soil well inside the band is stripped bare. */
+  function ringUpdate(g, o) {
+    var p = g.p[o], cx = p.core % W, cy = (p.core / W) | 0, i, own = 0, tot = 0;
+    if (!p.ringR) p.ringR = 2;
+    for (i = 0; i < N; i++) {
+      var dx = (i % W) - cx, dy = ((i / W) | 0) - cy, d = Math.sqrt(dx * dx + dy * dy);
+      if (d >= p.ringR - 2 && d <= p.ringR + 1.5 && passable(g, i)) { tot++; if (g.owner[i] === o) own++; }
+    }
+    if (tot && own / tot > RING_FILL && p.ringR < 45) p.ringR += 0.5;
+    var br = p.ringR - RING_BARREN;
+    if (br > (p.barrenR || 0) + 1) {
+      for (i = 0; i < N; i++) {
+        var ex = (i % W) - cx, ey = ((i / W) | 0) - cy;
+        if (ex * ex + ey * ey < br * br && g.nutCap[i] > 0) { g.nutCap[i] = 0; g.nut[i] = 0; }
+      }
+      if (!p.barrenR) fact(g, 'ring', 'Fairy rings are real: the fungus feeds outward in a circle and the soil behind it is left dry and spent, often with a ring of mushrooms along the edge.');
+      p.barrenR = br;
+    }
+  }
+  function ringDist(g, o, i) { var p = g.p[o], dx = (i % W) - (p.core % W), dy = ((i / W) | 0) - ((p.core / W) | 0); return Math.sqrt(dx * dx + dy * dy); }
+
   function aiStep(g, o, s) {
     var p = g.p[o], rng = g.rng, i, k;
+    if (p.ring) ringUpdate(g, o);
     var n = s.growth * p.rate * g.diff.growth; n = Math.floor(n) + (rng() < n - Math.floor(n) ? 1 : 0);
     if (n > 0 && p.B > 10) {
       var cand = [], st = ++g.stampN;
@@ -449,6 +483,7 @@
           if (g.terrain[cj] === T.LOG && g.wood[cj] > 0) sc += p.wLog;
           if (g.terrain[cj] === T.ROOT) sc += p.wRoot;
           if (g.owner[cj] > 0) sc += p.aggr - 0.8;
+          if (p.ring) { var rd = ringDist(g, o, cj); if (rd > p.ringR + 1.5) continue; sc += 3 * Math.max(0, 1 - Math.abs(rd - (p.ringR - 0.5)) / 3) - (rd < p.ringR - RING_BARREN ? 3 : 0); }
           var fd = g.field[o][cj]; if (fd >= 0) sc += 3 * Math.max(0, 1 - fd / 40);
           if (sc > bs) { bs = sc; best = cj; bf = cf; }
         }
@@ -479,7 +514,18 @@
     if (s.id === 'autumn' && p.B > 30 && p.N >= CFG.fruitN && rng() < 0.35) {
       var cnt = 0; for (k = 0; k < g.fruits.length; k++) if (g.fruits[k].o === o) cnt++;
       if (cnt < 4 + (p.fruitExtra || 0) + Math.floor(g.t / YEAR / 2) && cnt < CFG.maxFruit) {
-        for (var t3 = 0; t3 < 30; t3++) {
+        if (p.ring) {
+          /* spread the mushrooms around the rim: of several rim cells, take the one farthest from its existing mushrooms */
+          var bestF = -1, bestD = -1;
+          for (var t4 = 0; t4 < 60; t4++) {
+            var rf = Math.floor(rng() * N);
+            if (g.conn[rf] !== o || ringDist(g, o, rf) < p.ringR - 3 || g.owner[rf] !== o) continue;
+            var nd = 99;
+            for (k = 0; k < g.fruits.length; k++) if (g.fruits[k].o === o) { var fx2 = (g.fruits[k].i % W) - (rf % W), fy2 = ((g.fruits[k].i / W) | 0) - ((rf / W) | 0); nd = Math.min(nd, Math.sqrt(fx2 * fx2 + fy2 * fy2)); }
+            if (nd > bestD) { bestD = nd; bestF = rf; }
+          }
+          if (bestF >= 0) fruit(g, o, bestF);
+        } else for (var t3 = 0; t3 < 30; t3++) {
           var fi = Math.floor(rng() * N);
           if (g.conn[fi] === o) { if (fruit(g, o, fi).ok) break; }
         }
@@ -550,7 +596,7 @@
     for (i = 0; i < N; i++) {
       o = g.owner[i]; if (!o) continue;
       var p = g.p[o], th = g.thick[i], m = 1 + 0.5 * (th - 1);
-      p.upkeepNow += CFG.upkeep * m * s.upkeep * (1 + p.cells / CFG.sizeDrag);
+      p.upkeepNow += CFG.upkeep * m * s.upkeep * (1 + p.cells / CFG.sizeDrag) * (p.ring && ringDist(g, o, i) < p.ringR - 3 ? 0.15 : 1);
       if (g.conn[i]) {
         var a = Math.min(g.nut[i], CFG.absorb * m * s.absorb * dry * p.eff);
         var hb = CFG.humus * m * s.absorb * dry * p.eff + a * CFG.organic;
@@ -676,7 +722,7 @@
   root.Sim = {
     W: W, H: H, N: N, YEAR: YEAR, YEARS: YEARS, SEASON_LEN: SEASON_LEN, T: T, SEASONS: SEASONS, CFG: CFG, NB8: NB8,
     createGame: createGame, dailyDifficulty: dailyDifficulty, dailySeed: dailySeed, economy: economy, DIFFICULTY: DIFFICULTY, step: step, growBranch: growBranch, thickenPlan: thickenPlan, attackPlan: attackPlan, fruit: fruit,
-    snapshot: snapshot, restore: restore, forecast: forecast, computeConn: computeConn, webInfo: webInfo, aliveTrees: aliveTrees, SPECIES: SPECIES,
+    DEFAULT_POOL: DEFAULT_POOL, snapshot: snapshot, restore: restore, forecast: forecast, computeConn: computeConn, webInfo: webInfo, aliveTrees: aliveTrees, SPECIES: SPECIES,
     results: results, seasonOf: seasonOf, passable: passable, idx: idx, nextStep: nextStep
   };
   if (typeof module !== 'undefined') module.exports = root.Sim;

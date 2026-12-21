@@ -44,8 +44,9 @@ function turn(g, skill) {
   }
 }
 const COMBO = process.env.COMBO ? process.env.COMBO.split(',') : undefined;
+const POOL = process.env.POOL ? process.env.POOL.split(',') : undefined;   // e.g. POOL=turkey,fairy draws both rivals from that pool
 function run(seed, skill) {
-  const g = S.createGame(seed, { species: COMBO, difficulty: process.env.DIFF }); const rows = [];
+  const g = S.createGame(seed, { species: COMBO, pool: POOL, difficulty: process.env.DIFF }); const rows = [];
   while (!g.over) {
     turn(g, skill);
     for (let k = 0; k < SEASON_LEN && !g.over; k++) S.step(g);

@@ -32,6 +32,10 @@
         <label class="diff-label" for="yearsInput">Years (next game)</label>
         <input type="number" id="yearsInput" min="1" max="20" step="1" value="5" inputmode="numeric">
       </div>
+      <div class="diff" id="poolRow" role="group" aria-label="Rival species pool. Applies from the next new game.">
+        <span class="diff-label">Rival pool (next game)</span>
+        <button type="button" data-sp="turkey" aria-pressed="true">Turkey tail</button><button type="button" data-sp="honey" aria-pressed="true">Honey fungus</button><button type="button" data-sp="agaric" aria-pressed="true">Fly agaric</button><button type="button" data-sp="fairy" aria-pressed="false">Fairy ring</button>
+      </div>
       </div>
       <svg class="wheel" id="wheel" viewBox="0 0 120 120" role="img" aria-label="Season wheel"></svg>
     </div>
@@ -168,12 +172,14 @@
         <dl>
           <dt class="turk">Turkey tail</dt><dd>A wood rotter. It rushes for dead logs and fights lightly.</dd>
           <dt class="hon">Honey fungus</dt><dd>A parasite. It drains trees instead of trading and eventually kills them. Hover a tree to see its health, and attack the parasite's roots to save it. A dying tree floods its carbon into whoever is linked.</dd>
+          <dt class="fai">Fairy ring champignon</dt><dd>A meadow fungus that grows in an expanding ring. It strips the soil inside the ring bare, so the ring keeps moving outward, and it fruits along the edge. Only appears if you add it to the rival pool.</dd>
           <dt class="aga">Fly agaric</dt><dd>A tree partner like you. It races for the mother tree and builds webs, but barely digests wood and fights weakly.</dd>
         </dl>
       </section>
       <section><h3>The wood-wide web</h3><p>Link two or more trees with your network and every tree pays you more, +25% for each extra tree. The <b class="gold">golden-ringed mother tree</b> pays double, shares stored sugar through winter and nurses the small <b class="grn">green-ringed saplings</b> so they pay double too. Rivals can cut or steal your links. This is inspired by research on mother trees. How much real forests share this way is still debated.</p></section>
       <section><h3>Daily puzzle</h3><p>The game opens on <b>today's puzzle</b>: the same map and rivals for everyone, and the difficulty climbs through the week from Easy on Monday to Hard on Sunday. You get one attempt, and it's saved if you reload. When you finish, share your result with friends. Press <b>Random</b> at any time for a game of your own, and <b>Daily</b> to come back. New puzzles start at midnight UTC.</p></section>
       <section><h3>Difficulty</h3><p>Pick <b>Easy</b>, <b>Medium</b> or <b>Hard</b> in a random game. Harder settings make the rivals grow, fight and release spores faster, make springtails graze more often and the honey fungus drain trees faster, and start you with less biomass. Changing it starts a new game. Medium is the default.</p></section>
+      <section><h3>Rival pool</h3><p>In a random game you can choose which species the two rivals are drawn from (at least two). Handy for practising against one kind of rival. The daily puzzle always uses the classic three.</p></section>
       <section><h3>Learn as you go</h3><p>Switch on <b>Info</b> (I) and hover anything on the map, or a tool, to see how it works.</p></section>
     </div>
   </div>

@@ -175,7 +175,7 @@ canvas#map { display: block; width: 100%; aspect-ratio: 60 / 38; touch-action: p
 .webnote { margin: 8px 0 0; font: 400 11px var(--mono); color: var(--dim); }
 .modal-body .gold { color: #e8c15a; } .modal-body .grn { color: var(--spring); }
 
-.modal-body dt.turk { color: #5fb0c4; } .modal-body dt.hon { color: #e69a3c; } .modal-body dt.aga { color: #de4660; }
+.modal-body dt.turk { color: #5fb0c4; } .modal-body dt.hon { color: #e69a3c; } .modal-body dt.aga { color: #de4660; } .modal-body dt.fai { color: #b084e0; }
 
 /* mobile */
 .app { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); }
