@@ -587,6 +587,7 @@
     $('rB').textContent = fmt(p.B); $('rN').textContent = fmt(p.N); $('rC').textContent = p.cells;
     var wi = S.webInfo(g, 1);
     $('rW').textContent = wi.count + ' / ' + S.aliveTrees(g);
+    var st = g.ev.stress; $('rD').textContent = st < 0.1 ? 'Moist' : st < 0.3 ? 'Mild' : st < 0.55 ? 'Dry' : st < 0.8 ? 'Parched' : 'Drought'; $('rD').title = 'Dryness builds through summer and peaks in early autumn. It slows nutrient uptake and soil refill, trims what trees pay, and makes honey fungus kill stressed trees faster. Rain eases it.';
     $('webNote').textContent = wi.count > 1 ? '+' + Math.round(wi.bonus * 100) + '% from the web' + (wi.mother ? ' · mother tree shares winter sugar' : ' · find the mother tree') : wi.mother ? 'Mother tree linked. Link a second tree to weave a web.' : 'Link two or more trees to weave a web.';
     var mine = g.fruits.filter(function (f) { return f.o === 1; }).length; $('rF').textContent = mine + ' / ' + CFG.maxFruit;
     $('fruitBtn').classList.toggle('locked', s.id !== 'autumn');
@@ -680,7 +681,7 @@
   function logOf(i) { for (var k = 0; k < g.logs.length; k++) if (g.logs[k].tiles.indexOf(i) >= 0) return g.logs[k]; return null; }
   function describeCell(i) {
     var s = season(), o = g.owner[i], t = g.terrain[i], rows = [], texts = [], title, k;
-    var dry = g.ev.drought > 0 ? 0.5 : 1;
+    var dry = S.uptakeMul(g);
     function sugarLine() { return 'Sugar rate now: ×' + s.sugar + ' (' + s.name.toLowerCase() + ')'; }
     var fr = null; for (k = 0; k < g.fruits.length; k++) if (g.fruits[k].i === i) fr = g.fruits[k];
     if (fr) {
@@ -733,6 +734,15 @@
       if (isRoot) rows.push(['Sugar rate now', '×' + s.sugar + ' (' + s.name.toLowerCase() + ')'], ['Roots held', 'you ' + mine + ' · ' + g.p[2].name.split(' ')[0].toLowerCase() + ' ' + h2 + ' · ' + g.p[3].name.split(' ')[0].toLowerCase() + ' ' + tu], ['Daily limit', total ? ((CFG.treeCapBase + CFG.treeCapScale * Math.sqrt(total)) * (tr.kind === 'mother' ? CFG.motherMul : tr.kind === 'sapling' ? CFG.saplingMul : 1)).toFixed(1) + ' nutrients' : 'no one trading yet']);
       else rows.push(['Sugar by season', 'win ×0.15 · spr ×1 · sum ×1.3 · aut ×0.7'], ['Root tiles', tr.tiles.length]);
       if (tr.infect > 0) rows.push(['Tree health', Math.round(Math.max(0, 1 - tr.infect / CFG.treeLife) * 100) + '% (being drained)']);
+      var tst = S.treeStress(g, tr), stl = tst.v, stName = stl < 0.1 ? 'None' : stl < 0.3 ? 'Mild' : stl < 0.55 ? 'Moderate' : stl < 0.8 ? 'High' : 'Severe', nextDry = S.dryNow(g, g.t + SL), hasHoney = g.p[2].parasite || g.p[3].parasite;
+      rows.push(['Drought stress', stName + ' · ' + Math.round(stl * 100) + '%' + (g.ev.stress >= 0.1 && tst.shelter ? ' (of ' + Math.round(g.ev.stress * 100) + '% around it)' : '')]);
+      if (tst.shelter === 'mother') rows.push(['Mother tree', 'deep roots, ' + Math.round((1 - CFG.motherSelf) * 100) + '% less stress']);
+      else if (tst.shelter === 'linked') rows.push(['Sheltered', 'linked to the mother tree by ' + (tst.by === 1 ? 'you' : g.p[tst.by].name.split(' ')[0].toLowerCase()) + ', ' + Math.round((1 - CFG.motherShelter) * 100) + '% less stress']);
+      else if (tr.kind !== 'mother') rows.push(['Sheltered', 'no, not linked to the mother tree']);
+      if (stl >= 0.1) rows.push(['Trade pay', '−' + Math.round((1 - S.payMul(g, stl)) * 100) + '% from stress']);
+      if (hasHoney) rows.push(['Honey fungus', 'kills ×' + S.infectMul(g, stl).toFixed(1) + ' as fast' + (tr.infect > 0 ? ' (infected now)' : '')]);
+      rows.push(['Next season', nextDry > stl + 0.08 ? 'drier, stress rising' : nextDry < stl - 0.08 ? 'easing' : 'about the same']);
+      texts.push('Stress: dry weather weakens trees. A stressed tree pays less sugar and, in the real world as in this game, is far easier for honey fungus to kill. Stress builds through summer, peaks in early autumn and fades by winter. Rain eases it. Trees joined to the mother tree by a fungal network feel less of it, and the mother tree itself the least.');
       rows.push(['Your web', wi.count + ' of ' + S.aliveTrees(g) + ' trees' + (wi.mother ? ' · mother linked' : '')]);
       return { title: title, texts: texts, rows: rows };
     }

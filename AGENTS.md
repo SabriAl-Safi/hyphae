@@ -43,7 +43,7 @@ Run the balance harness: `node dev/test.js [skill]` from the project root. `skil
 - **Info mode** (I): hover anything on the map or a tool to see an explanation with live numbers for that cell.
 
 **Economy** (each day, for every connected cell):
-- Absorbs nutrients from its own soil cell (0.12 x thickness factor x season), which refill slowly (faster in spring or rain, zero in drought). Also yields a little biomass (0.6 per nutrient absorbed, plus 0.02 humus).
+- Absorbs nutrients from its own soil cell (0.12 x thickness factor x season), which refill slowly (faster in spring or rain, nearly zero when very dry). Also yields a little biomass (0.6 per nutrient absorbed, plus 0.02 humus).
 - Cells on dead wood digest it: 0.35 wood a day x thickness x season, 1.2 biomass per wood. Each log tile starts at 26 wood.
 - Cells on tree roots take part in a **tree trade**: the tree accepts nutrients up to a daily cap, shared with other fungi by number of roots held, and pays 3 biomass per nutrient x a seasonal sugar multiplier (winter 0.15, spring 1, summer 1.3, autumn 0.7). Only nutrients above a reserve of 14 are traded, so mushrooms can still be afforded.
 - Upkeep: 0.035 biomass per cell per day x season factor x (1 + cells / 300) x thickness factor. The core gives a free 1.2 biomass a day.
@@ -65,7 +65,9 @@ Run the balance harness: `node dev/test.js [skill]` from the project root. `skil
 
 **Scoring.** Spores in millions per mushroom per day = 0.6 x species multiplier x (1 + 0.05 x min(30, connected cells within a 9x9 area)). Highest total wins. End-screen titles by your total: under 60 "Lone spore", under 150 "Damp patch", under 300 "Fairy ring", else "Forest-wide web" (thresholds are guesses).
 
-**Events.** Drought (summer, halves absorption for two weeks), heavy rain (spring, triples nutrient regrowth), leaf fall (autumn start, new nutrient patches near trees), springtails grazing tips (summer and autumn), beetles eating mushrooms, and tree deaths from honey fungus. Educational "fact" notes appear in the Field notes on first occurrence.
+**Dryness.** Not an event but a smooth seasonal factor (`dryCurve` in `sim.js`): nil in winter and spring, rising through summer, peaking in early autumn, easing after. Each year has its own severity from the seed and year (a pure function, so the forecast sees the same weather), scaled by difficulty (`diff.dry`: 0.45 easy, 0.7 medium, 1 hard). Rain knocks it down for its duration. `g.ev.stress` follows it with a lag (8% a day). Stress at 1 halves nutrient uptake, nearly stops soil refill, cuts tree payouts by 25%, and multiplies honey-fungus infection by `0.2 + 1.8 x stress` (about 0.2 when moist, 2 at full stress). The Larder shows a Dryness row; Info mode shows tree drought stress. A "Drought stress" warning appears once per year when stress first passes 0.5.
+
+**Events.** Heavy rain (spring, triples nutrient regrowth), leaf fall (autumn start, new nutrient patches near trees), springtails grazing tips (summer and autumn), beetles eating mushrooms, and tree deaths from honey fungus. Educational "fact" notes appear in the Field notes on first occurrence.
 
 **Forecast.** The Larder panel shows what biomass, cells and spores will be if you end the season now. It is produced by cloning the game state and simulating 30 days with a separate RNG, so rival behaviour in the real season can differ.
 

@@ -18,20 +18,20 @@
     treeCapBase: 0.5, treeCapScale: 0.5,
     cost: 2, costRoot: 3, thickenCost: 4, attackCost: 5, fruitB: 12, fruitN: 2,
     fruitGrow: 3, fruitLife: 12, sporeBase: 0.6, sporeSupport: 0.05, maxFruit: 8, supportCap: 30,
-    regen: 0.004, ap: 6, thickenPer: 1, attackPer: 2, startB: 40, woodPerTile: 26, humus: 0.02, organic: 0.6, coreIncome: 1.2, tradeReserve: 14, sizeDrag: 300, webBonus: 0.25, treeLife: 650, parasiteDrain: 0.8, deathPulse: 50, motherWinter: 0.5, motherMul: 2, saplingMul: 0.5
+    regen: 0.004, ap: 6, thickenPer: 1, attackPer: 2, startB: 40, woodPerTile: 26, humus: 0.02, organic: 0.6, coreIncome: 1.2, tradeReserve: 14, sizeDrag: 300, webBonus: 0.25, treeLife: 650, parasiteDrain: 0.8, deathPulse: 50, motherWinter: 0.5, motherMul: 2, saplingMul: 0.5, motherSelf: 0.7, motherShelter: 0.6
   };
 
-  /* difficulty: hard is the original tuning. growth/attack scale the rival AI, graze is the daily springtail chance in summer and autumn, drain scales honey fungus, spore scales rival spore output, startB is the player's starting biomass */
+  /* difficulty: hard is the original tuning. growth/attack scale the rival AI, graze is the daily springtail chance in summer and autumn, drain scales honey fungus, dry is the peak dryness of the summer, spore scales rival spore output, startB is the player's starting biomass */
   var DIFFICULTY = {
-    easy:   { id: 'easy',   name: 'Easy',   growth: 0.6, attack: 0.6, graze: 0.008, grazeMax: 2, drain: 0.5, startB: 60, spore: 0.55 },
-    medium: { id: 'medium', name: 'Medium', growth: 0.8, attack: 0.8, graze: 0.015, grazeMax: 3, drain: 0.7, startB: 50, spore: 0.8 },
-    hard:   { id: 'hard',   name: 'Hard',   growth: 1,   attack: 1,   graze: 0.025, grazeMax: 4, drain: 1,   startB: 40, spore: 1 }
+    easy:   { id: 'easy',   name: 'Easy',   growth: 0.6, attack: 0.6, graze: 0.008, grazeMax: 2, drain: 0.5, dry: 0.45, startB: 60, spore: 0.55 },
+    medium: { id: 'medium', name: 'Medium', growth: 0.8, attack: 0.8, graze: 0.015, grazeMax: 3, drain: 0.7, dry: 0.7, startB: 50, spore: 0.8 },
+    hard:   { id: 'hard',   name: 'Hard',   growth: 1,   attack: 1,   graze: 0.025, grazeMax: 4, drain: 1,   dry: 1, startB: 40, spore: 1 }
   };
 
   /* daily puzzle: the difficulty ramps through the week, Monday (0) = easy to Sunday (6) = hard, passing through medium on Thursday */
   function dailyDifficulty(dow) {
     var t = Math.max(0, Math.min(6, dow)) / 6, a = t <= 0.5 ? DIFFICULTY.easy : DIFFICULTY.medium, b = t <= 0.5 ? DIFFICULTY.medium : DIFFICULTY.hard, u = t <= 0.5 ? t * 2 : (t - 0.5) * 2, d = { id: 'daily' };
-    ['growth', 'attack', 'graze', 'drain', 'spore'].forEach(function (k) { d[k] = a[k] + (b[k] - a[k]) * u; });
+    ['growth', 'attack', 'graze', 'drain', 'dry', 'spore'].forEach(function (k) { d[k] = a[k] + (b[k] - a[k]) * u; });
     d.grazeMax = Math.round(a.grazeMax + (b.grazeMax - a.grazeMax) * u); d.startB = Math.round(a.startB + (b.startB - a.startB) * u);
     d.name = t < 0.25 ? 'Easy' : t < 0.75 ? 'Medium' : 'Hard';
     return d;
@@ -220,7 +220,7 @@
       nut: new Float32Array(N), nutCap: new Float32Array(N), wood: new Float32Array(N),
       owner: new Uint8Array(N), thick: new Uint8Array(N), conn: new Uint8Array(N),
       trees: [], motherId: -1, logs: [], fruits: [], targets: [], msgs: [], msgId: 0, flags: {},
-      ev: { drought: 0, rain: 0 }, lastStarve: -99,
+      ev: { rain: 0, dry: 0, stress: 0, warned: -1 }, lastStarve: -99,
       stamp: new Int32Array(N), stampN: 0, queue: new Int32Array(N), parent: new Int32Array(N),
       p: [null], diff: (opts && opts.diffObj) || DIFFICULTY[(opts && opts.difficulty) || 'medium'] || DIFFICULTY.medium
     };
@@ -550,6 +550,43 @@
     if (tilesBy[1][k] > 0) fact(g, 'treedeath', 'Dying trees are thought to pass carbon to neighbours through fungal networks. In the game it is a windfall, and the trunk becomes a feast of dead wood.');
   }
 
+  /* ---------- dryness ----------
+     A smooth seasonal curve: nil in winter, building through summer, peaking at the start of autumn, then easing. Each year has its own severity, a pure function of the seed and the year, so the forecast sees the same weather. Rain knocks it down. Tree stress follows dryness with a lag, so a dry late summer still hurts into autumn. */
+  var DRY_CURVE = [[0, 0], [30, 0], [60, 0.2], [75, 0.7], [90, 1], [105, 0.45], [119, 0.1]];
+  function dryCurve(doy) {
+    for (var k = 1; k < DRY_CURVE.length; k++) {
+      var a = DRY_CURVE[k - 1], b = DRY_CURVE[k];
+      if (doy <= b[0]) return a[1] + (b[1] - a[1]) * (doy - a[0]) / (b[0] - a[0]);
+    }
+    return 0;
+  }
+  function yearSeverity(g, year) {
+    var h = (Math.imul((g.seed + 0x9e3779b9) | 0, 2654435761) ^ Math.imul(year + 1, 40503)) >>> 0;
+    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0; h = (h ^ (h >>> 13)) >>> 0;
+    return Math.min(1, g.diff.dry * (0.55 + 0.9 * (h % 1000) / 1000));
+  }
+  function dryNow(g, t) { return dryCurve(t % YEAR) * yearSeverity(g, Math.floor(t / YEAR)); }
+  /* multipliers read by the economy and by the interface */
+  function uptakeMul(g) { return 1 - 0.5 * g.ev.stress; }
+  function regenMul(g) { return 1 - 0.9 * g.ev.stress; }
+  function infectMul(g, st) { if (st === undefined) st = g.ev.stress; return 0.2 + 1.8 * st; }
+  function payMul(g, st) { if (st === undefined) st = g.ev.stress; return 1 - 0.25 * st; }
+  /* stress felt by one tree. The mother tree is deep-rooted and resists drought (motherSelf). A tree joined to the mother tree by any mycorrhizal network (yours or a rival's, never a parasite's) is sheltered by it (motherShelter): the mother is thought to lift water from deep soil and share it. Read straight from live connectivity, so the interface updates as you link up. */
+  function treeStress(g, tr) {
+    var st = g.ev.stress, mt = g.motherId >= 0 ? g.trees[g.motherId] : null;
+    if (tr.kind === 'mother') return { v: st * CFG.motherSelf, shelter: 'mother' };
+    if (!mt || mt.dead || tr.dead) return { v: st, shelter: '' };
+    for (var o = 1; o <= 3; o++) {
+      if (g.p[o].parasite) continue;
+      var a = false, b = false, k;
+      for (k = 0; k < tr.tiles.length && !a; k++) if (g.conn[tr.tiles[k]] === o) a = true;
+      if (!a) continue;
+      for (k = 0; k < mt.tiles.length && !b; k++) if (g.conn[mt.tiles[k]] === o) b = true;
+      if (b) return { v: st * CFG.motherShelter, shelter: 'linked', by: o };
+    }
+    return { v: st, shelter: '' };
+  }
+
   /* ---------- main tick ---------- */
   function step(g) {
     if (g.over) return;
@@ -573,11 +610,13 @@
       if (sn === 'winter' && year) msg(g, 'Year ' + (year + 1) + '. Winter. The colony slows down. Upkeep is low, but trees send almost no sugar.', 'season');
     }
     if (year === 1 && doy === 5 && (g.p[2].species === 'honey' || g.p[3].species === 'honey')) fact(g, 'honey', 'Honey fungus (Armillaria) holds the record for biggest known organism. One in Oregon spreads across roughly 9 square kilometres.');
-    if (s.id === 'summer' && doy % SEASON_LEN > 5 && g.ev.drought === 0 && rng() < 0.012) { g.ev.drought = 14; msg(g, 'Drought. Nutrient uptake is halved for a fortnight.', 'warn'); }
     if (s.id === 'spring' && g.ev.rain === 0 && rng() < 0.03) { g.ev.rain = 10; msg(g, 'Heavy rain. Nutrients flush through the soil.', 'good'); }
-    var dry = g.ev.drought > 0 ? 0.5 : 1, wet = g.ev.rain > 0 ? 3 : 1;
-    if (g.ev.drought > 0) g.ev.drought--;
+    var wet = g.ev.rain > 0 ? 3 : 1;
     if (g.ev.rain > 0) g.ev.rain--;
+    g.ev.dry = dryNow(g, g.t) * (g.ev.rain > 0 ? 0.3 : 1);
+    g.ev.stress += (g.ev.dry - g.ev.stress) * 0.08;
+    if (g.ev.stress > 0.5 && g.ev.warned !== year) { g.ev.warned = year; msg(g, 'Drought stress. The soil is parched and trees are weakened: nutrients are scarce, trees pay less, and honey fungus kills faster.', 'warn'); fact(g, 'stress', 'Drought-stressed trees have less sugar to spare and weaker defences. Armillaria is largely an opportunist that finishes off trees already under strain.'); }
+    var dry = uptakeMul(g);
 
     computeConn(g);
     var lost = false;
@@ -624,14 +663,14 @@
       var total = 0, par = 0;
       for (o = 1; o <= 3; o++) { if (g.p[o].parasite) par += tilesBy[o][k]; else total += tilesBy[o][k]; }
       if (par > 0) {
-        trk.infect += par * (s.id === 'winter' ? 0.4 : 1);
+        trk.infect += par * (s.id === 'winter' ? 0.4 : 1) * infectMul(g, treeStress(g, trk).v);
         for (o = 2; o <= 3; o++) if (g.p[o].parasite && tilesBy[o][k]) { var dr = tilesBy[o][k] * CFG.parasiteDrain * g.diff.drain * (0.4 + 0.6 * Math.max(0, 1 - trk.infect / CFG.treeLife)); g.p[o].Bin += dr; g.p[o].src.drain += dr; }
         if (trk.infect > 6) fact(g, 'parasite', 'Honey fungus is a parasite as well as a rotter. It drains living trees through black "bootlace" threads until they die.');
       } else if (trk.infect > 0) trk.infect = Math.max(0, trk.infect - 2);
       if (trk.infect >= CFG.treeLife) { killTree(g, k, tilesBy); continue; }
       if (!total) continue;
       var health = Math.max(0, 1 - trk.infect / CFG.treeLife);
-      var kmul = (trk.kind === 'mother' ? CFG.motherMul : trk.kind === 'sapling' ? CFG.saplingMul : 1) * (0.3 + 0.7 * health);
+      var kmul = (trk.kind === 'mother' ? CFG.motherMul : trk.kind === 'sapling' ? CFG.saplingMul : 1) * (0.3 + 0.7 * health) * payMul(g, treeStress(g, trk).v);
       var cap = (CFG.treeCapBase + CFG.treeCapScale * Math.sqrt(total)) * kmul;
       for (o = 1; o <= 3; o++) {
         var tl = tilesBy[o][k]; if (!tl || g.p[o].parasite) continue;
@@ -695,7 +734,7 @@
     }
 
     /* soil recovery */
-    var rg = CFG.regen * s.regen * wet * (g.ev.drought > 0 ? 0 : 1);
+    var rg = CFG.regen * s.regen * wet * regenMul(g);
     if (rg > 0) for (i = 0; i < N; i++) if (g.nut[i] < g.nutCap[i]) g.nut[i] = Math.min(g.nutCap[i], g.nut[i] + rg);
 
     g.t++;
@@ -721,7 +760,7 @@
 
   root.Sim = {
     W: W, H: H, N: N, YEAR: YEAR, YEARS: YEARS, SEASON_LEN: SEASON_LEN, T: T, SEASONS: SEASONS, CFG: CFG, NB8: NB8,
-    createGame: createGame, dailyDifficulty: dailyDifficulty, dailySeed: dailySeed, economy: economy, DIFFICULTY: DIFFICULTY, step: step, growBranch: growBranch, thickenPlan: thickenPlan, attackPlan: attackPlan, fruit: fruit,
+    createGame: createGame, dailyDifficulty: dailyDifficulty, dailySeed: dailySeed, economy: economy, uptakeMul: uptakeMul, dryNow: dryNow, infectMul: infectMul, payMul: payMul, treeStress: treeStress, DIFFICULTY: DIFFICULTY, step: step, growBranch: growBranch, thickenPlan: thickenPlan, attackPlan: attackPlan, fruit: fruit,
     DEFAULT_POOL: DEFAULT_POOL, snapshot: snapshot, restore: restore, forecast: forecast, computeConn: computeConn, webInfo: webInfo, aliveTrees: aliveTrees, SPECIES: SPECIES,
     results: results, seasonOf: seasonOf, passable: passable, idx: idx, nextStep: nextStep
   };
